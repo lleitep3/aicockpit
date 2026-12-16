@@ -65,24 +65,41 @@ type RoutingConfig struct {
 }
 
 type Project struct {
-	ID              string    `json:"id"`
-	Slug            string    `json:"slug,omitempty"`
-	Name            string    `json:"name"`
-	Description     string    `json:"description,omitempty"`
-	Workspace       string    `json:"workspace,omitempty"`
-	Workspaces      []string  `json:"workspaces,omitempty"`
-	Repositories    []string  `json:"repositories,omitempty"`
-	KnowledgeBases  []string  `json:"knowledge_bases,omitempty"`
-	Tags            []string  `json:"tags,omitempty"`
-	TaskCount       int       `json:"task_count,omitempty"`
-	Instructions    string    `json:"instructions,omitempty"`
-	ProviderID      string    `json:"provider_id,omitempty"`
-	ModelID         string    `json:"model_id,omitempty"`
-	ReasoningEffort string    `json:"reasoning_effort,omitempty"`
-	ApprovalPolicy  string    `json:"approval_policy,omitempty"`
-	RoutingMode     string    `json:"routing_mode,omitempty"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	ID              string        `json:"id"`
+	Slug            string        `json:"slug,omitempty"`
+	Name            string        `json:"name"`
+	Description     string        `json:"description,omitempty"`
+	Workspace       string        `json:"workspace,omitempty"`
+	Workspaces      []string      `json:"workspaces,omitempty"`
+	Repositories    []string      `json:"repositories,omitempty"`
+	KnowledgeBases  []string      `json:"knowledge_bases,omitempty"`
+	Tags            []string      `json:"tags,omitempty"`
+	TaskCount       int           `json:"task_count,omitempty"`
+	Tasks           []ProjectTask `json:"tasks"`
+	Instructions    string        `json:"instructions,omitempty"`
+	ProviderID      string        `json:"provider_id,omitempty"`
+	ModelID         string        `json:"model_id,omitempty"`
+	ReasoningEffort string        `json:"reasoning_effort,omitempty"`
+	ApprovalPolicy  string        `json:"approval_policy,omitempty"`
+	RoutingMode     string        `json:"routing_mode,omitempty"`
+	CreatedAt       time.Time     `json:"created_at"`
+	UpdatedAt       time.Time     `json:"updated_at"`
+}
+
+// ProjectTask is a read-only projection of the canonical project board.
+// It does not imply a workflow run, an active agent, or a linked conversation.
+type ProjectTask struct {
+	ID          string    `json:"id"`
+	Title       string    `json:"title"`
+	Description string    `json:"description,omitempty"`
+	Status      string    `json:"status"`
+	Assignees   []string  `json:"assignees,omitempty"`
+	Labels      []string  `json:"labels,omitempty"`
+	Repository  string    `json:"repository,omitempty"`
+	IssueNumber int       `json:"issue_number,omitempty"`
+	IssueURL    string    `json:"issue_url,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at,omitempty"`
 }
 
 type ProjectInput struct {

@@ -35,6 +35,8 @@ func NewHTTPHandler(service *Service, token, host string) http.Handler {
 	mux.Handle("/markdown.js", http.FileServer(http.FS(assets)))
 	mux.Handle("/interaction.js", http.FileServer(http.FS(assets)))
 	mux.Handle("/app.js", http.FileServer(http.FS(assets)))
+	mux.Handle("/operations.css", http.FileServer(http.FS(assets)))
+	mux.Handle("/operations.js", http.FileServer(http.FS(assets)))
 	mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.FS(assets))))
 	mux.HandleFunc("/api/v1/", handler.handleAPI)
 	return handler.securityHeaders(handler.hostGuard(mux))

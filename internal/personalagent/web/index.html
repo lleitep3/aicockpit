@@ -9,10 +9,34 @@
     <link rel="stylesheet" href="./app.css" />
     <script src="./markdown.js" defer></script>
     <script src="./interaction.js" defer></script>
+    <link rel="stylesheet" href="./operations.css" />
+    <script src="./operations.js" defer></script>
     <script src="./app.js" defer></script>
   </head>
   <body>
     <div class="app-shell">
+      <nav class="ops-navigation" hidden aria-label="Operações">
+        <div class="ops-brand"><span aria-hidden="true">C</span> Cockpit</div>
+        <p class="ops-caption">OPERATIONS CENTER</p>
+        <div id="ops-menu"></div>
+        <div class="ops-nav-footer">
+          <button id="ops-legacy" type="button">Conversas e configuração</button>
+          <small>Local-first · MVP em construção</small>
+        </div>
+      </nav>
+      <section class="ops-content" hidden aria-label="Visão operacional">
+        <header class="ops-top">
+          <div><small id="ops-crumb">Operações / Visão geral</small><strong id="ops-project-name">Todos os projetos</strong></div>
+          <div class="ops-actions">
+            <label class="ops-visually-hidden" for="ops-project">Projeto</label>
+            <select id="ops-project"><option value="">Todos os projetos</option></select>
+            <button id="ops-refresh" type="button">Atualizar</button>
+            <button id="ops-assistant-toggle" type="button" aria-expanded="true">Assistente</button>
+          </div>
+        </header>
+        <p id="ops-sync" role="status" class="ops-sync">Carregando estado local…</p>
+        <div id="ops-view"></div>
+      </section>
       <aside class="sidebar">
         <div class="brand-row">
           <div class="brand-mark">C</div>
@@ -22,6 +46,7 @@
           </div>
           <span class="local-indicator" title="Executando somente nesta máquina"></span>
         </div>
+        <button class="new-chat" id="ops-return" type="button">Visão operacional</button>
         <button class="new-chat" id="new-chat"><span>＋</span> Nova conversa</button>
         <button class="new-chat assistant-chat-button" id="assistant-chat" type="button"><span>✦</span> Assistente Cockpit</button>
         <div class="section-header">
@@ -50,6 +75,11 @@
       </aside>
 
       <main class="main-panel">
+        <div class="ops-assistant-head" hidden>
+          <strong>✦ Assistente Cockpit</strong>
+          <small>Assistente operacional existente · delegação por tarefa ainda não disponível</small>
+          <div class="ops-actions"><button id="ops-new-assistant" type="button">Nova sessão</button><button id="ops-close-assistant" type="button">Recolher</button></div>
+        </div>
         <header class="topbar">
           <div class="topbar-left">
             <div class="workspace-label"><span class="workspace-dot"></span><span id="workspace">Carregando workspace…</span></div>

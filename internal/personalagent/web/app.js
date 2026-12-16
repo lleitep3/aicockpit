@@ -974,6 +974,7 @@ async function openConversation(id, resumeStream = true) {
   try {
     const previousConversationID = state.conversation?.id;
     state.conversation = await api(`/conversations/${encodeURIComponent(id)}`);
+    if (window.CockpitOperations?.enabled() && !state.conversation.assistant_mode) window.CockpitOperations.leave();
     state.unreadConversations.delete(id);
     if ( previousConversationID && previousConversationID !== id && state.attachments.length ) {
       state.attachments = [];
@@ -1200,7 +1201,12 @@ function turnDetails(turn) {
 
 async function sendMessage() {
   if (state.activeTurn || state.sendingMessage) return;
-  if (!state.conversation && !(await createConversation())) return;
+  if (window.CockpitOperations?.enabled()) {
+    if (!state.conversation?.assistant_mode) {
+      await createAssistantSession();
+      if (!state.conversation?.assistant_mode) return;
+    }
+  } else if (!state.conversation && !(await createConversation())) return;
   const input = byId("message-input");
   const content = input.value.trim();
   const attachments = [...state.attachments];
@@ -2074,7 +2080,7 @@ function startVoiceInput() {
 function bindUI() {
   byId("new-chat").addEventListener("click", createConversation);
   byId("assistant-chat").addEventListener("click", createAssistantSession);
-  byId("welcome-new").addEventListener("click", createConversation);
+  byId("welcome-new").addEventListener("click", () => window.CockpitOperations?.enabled() ? createAssistantSession() : createConversation());
   byId("create-project").addEventListener("click", createInlineProject);
   byId("ai-create-project").addEventListener("click", () => openProjectModal("", true));
   byId("clear-project-filter").addEventListener("click", () => selectProject(""));
@@ -2158,18 +2164,20 @@ function bindUI() {
 
 async function init() {
   bindUI();
+  const operations = window.CockpitOperations?.start() || false;
   try {
     const [workspace] = await Promise.all([api("/workspace"), loadProviders()]);
     state.defaultWorkspace = workspace.path;
     byId("workspace").textContent = workspace.path;
     await Promise.all([loadProjects(), loadConversations()]);
-    const firstActive = state.conversations.find((item) => !item.archived);
+    const firstActive = state.conversations.find((item) => !item.archived && (!operations || item.assistant_mode));
     if (firstActive) await openConversation(firstActive.id);
     else updateSelectionControls();
     updateTopbarProjectState();
   } catch (error) { showToast(error.message); }
   updateNotificationButton();
   setInterval(checkConversationUpdates, 15_000);
+  window.CockpitOperations?.refresh();
 }
 
 function taskClassLabel(taskClass) { return routeClasses.find((item) => item.id === taskClass)?.label || taskClass || ""; }
