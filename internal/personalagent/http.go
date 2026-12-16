@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/lleitep3/aicockpit/internal/transcription"
 )
 
 //go:embed web
@@ -24,10 +26,11 @@ type HTTPHandler struct {
 	token   string
 	host    string
 	origin  string
+	transcribe *transcription.Issuer
 }
 
 func NewHTTPHandler(service *Service, token, host string) http.Handler {
-	handler := &HTTPHandler{service: service, token: token, host: host, origin: "http://" + host}
+	handler := &HTTPHandler{service: service, token: token, host: host, origin: "http://" + host, transcribe: transcription.NewIssuerFromEnv()}
 	assets, _ := fs.Sub(webAssets, "web")
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handler.serveIndex)
@@ -37,6 +40,8 @@ func NewHTTPHandler(service *Service, token, host string) http.Handler {
 	mux.Handle("/app.js", http.FileServer(http.FS(assets)))
 	mux.Handle("/operations.css", http.FileServer(http.FS(assets)))
 	mux.Handle("/operations.js", http.FileServer(http.FS(assets)))
+	mux.Handle("/voice.js", http.FileServer(http.FS(assets)))
+	mux.Handle("/voice-worklet.js", http.FileServer(http.FS(assets)))
 	mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.FS(assets))))
 	mux.HandleFunc("/api/v1/", handler.handleAPI)
 	return handler.securityHeaders(handler.hostGuard(mux))
@@ -70,6 +75,10 @@ func (h *HTTPHandler) handleAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v1/"), "/")
 	parts := strings.Split(path, "/")
+	if len(parts) == 1 && parts[0] == "transcription" {
+		h.transcription(w, r)
+		return
+	}
 	if len(parts) == 1 && parts[0] == "providers" && r.Method == http.MethodGet {
 		writeJSON(w, http.StatusOK, map[string]any{"providers": h.service.Providers()})
 		return
@@ -583,7 +592,7 @@ func (h *HTTPHandler) securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' wss://transcribestreaming.sa-east-1.amazonaws.com:8443; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
 		next.ServeHTTP(w, r)
 	})
 }
@@ -637,4 +646,25 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 
 func methodNotAllowed(w http.ResponseWriter) {
 	writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method is not allowed for this route.")
+}
+
+func (h *HTTPHandler) transcription(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var request struct{}
+	if !decodeBody(w, r, &request) {
+		return
+	}
+	if h.transcribe == nil {
+		writeError(w, http.StatusServiceUnavailable, "transcription_unavailable", "Transcrição AWS não configurada.")
+		return
+	}
+	session, err := h.transcribe.Issue(r.Context())
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "transcription_unavailable", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, session)
 }
