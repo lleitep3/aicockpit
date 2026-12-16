@@ -66,12 +66,16 @@ function currentSelection() {
 async function loadProviders() {
   const result = await api("/providers");
   state.providers = result.providers;
-  const preferred = state.providers.find((p) => p.id === "antigravity" && p.supported)
-    || state.providers.find((p) => p.id === "copilot" && p.supported)
-    || state.providers.find((p) => p.supported);
+  const preferred = window.CockpitOperations?.enabled()
+    ? state.providers.find((p) => p.id === "codex" && p.supported)
+    : state.providers.find((p) => p.id === "antigravity" && p.supported)
+      || state.providers.find((p) => p.id === "copilot" && p.supported)
+      || state.providers.find((p) => p.supported);
   const defaultProviderId = preferred?.id || "codex";
   state.draft.provider_id = defaultProviderId;
-  await loadModels(defaultProviderId);
+  // Copy creation resolves its model on the server. A failed provider
+  // catalog must not prevent the operations dashboard from opening.
+  if (!window.CockpitOperations?.enabled()) await loadModels(defaultProviderId);
   const first = state.catalogs.get(defaultProviderId)?.models.find((model) => model.default && model.selectable)
     || state.catalogs.get(defaultProviderId)?.models.find((model) => model.selectable);
   if (first) state.draft.model_id = first.id;
@@ -948,16 +952,10 @@ async function createAssistantSession({ focus = true } = {}) {
   if (state.creatingAssistant || state.activeTurn) return false;
   state.creatingAssistant = true;
   try {
-    const result = await api("/assistant/providers");
-    const provider = result.providers.find((item) => item.id === "codex" && item.supported);
-    if (!provider) throw new Error("Instale e autentique um provider com ferramentas estruturadas para usar o Assistente Cockpit.");
-    const catalog = await loadModels(provider.id);
-    const model = catalog.models.find((item) => item.default && item.selectable)
-      || catalog.models.find((item) => item.selectable);
-    if (!model) throw new Error("O Codex não disponibilizou um modelo selecionável.");
+    // The native agent owns provider, model and execution defaults.
     const conversation = await api("/assistant/sessions", {
       method: "POST",
-      body: JSON.stringify({ model_id: model.id }),
+      body: "{}",
     });
     state.activeProjectId = "";
     state.conversation = conversation;
@@ -989,7 +987,7 @@ async function openConversation(id, resumeStream = true) {
     }
     const providerId = state.conversation.selection.provider_id;
     const provider = state.providers.find((item) => item.id === providerId && item.supported);
-    if (provider) {
+    if (provider && state.conversation.agent_id !== "copy") {
       try { await loadModels(providerId); } catch (error) { showToast(error.message); }
     }
     updateSelectionControls();
@@ -1014,15 +1012,21 @@ function setConversationLoading(loading, label = "Carregando conversa…") {
   byId("conversation-loading-label").textContent = label;
 }
 
+function isCopyChat() {
+  return Boolean(window.CockpitOperations?.enabled() || state.conversation?.agent_id === "copy");
+}
+
 function renderConversation() {
+  const copyChat = isCopyChat();
+  document.body.classList.toggle("copy-chat", copyChat);
   updateAttachmentControls();
   const welcome = byId("welcome");
   const list = byId("message-list");
   if (!state.conversation || (state.conversation.agent_id === "copy" && !state.conversation.turns.length)) {
-    if (window.CockpitOperations?.enabled()) {
-      welcome.querySelector("h1").textContent = "Olá, eu sou o Copy.";
-      welcome.querySelector("p").textContent = "Consulte o estado do Cockpit, projetos, demandas e sessões. Vou supervisionar o trabalho.";
-    }
+    welcome.querySelector("h1").textContent = copyChat ? "Olá, eu sou o Copy." : "O que vamos construir?";
+    welcome.querySelector("p").textContent = copyChat ? "Como posso ajudar com seus projetos hoje?" : "Converse com um agente no seu workspace. Cada turno guarda o provider, o modelo e os detalhes da execução.";
+    byId("welcome-new").classList.toggle("hidden", copyChat && Boolean(state.conversation));
+    byId("welcome-new").textContent = copyChat ? "Iniciar conversa" : "Começar conversa";
     welcome.classList.remove("hidden");
     list.classList.add("hidden");
     list.replaceChildren();
@@ -1049,13 +1053,23 @@ function renderConversation() {
     }
     if (state.conversation.assistant_mode) {
       for (const action of state.conversation.assistant_actions || []) {
-        if (action.turn_id === turn.id) assistant.append(renderAssistantAction(action));
+        if (action.turn_id === turn.id && (!copyChat || window.CockpitOperations.showCopyAction(action.status))) assistant.append(renderAssistantAction(action));
       }
       for (const entry of state.conversation.assistant_audit || []) {
-        if (entry.turn_id === turn.id) assistant.append(renderAssistantAuditEvent(entry));
+        if (!copyChat && entry.turn_id === turn.id) assistant.append(renderAssistantAuditEvent(entry));
       }
     }
-    list.append(assistant, turnDetails(turn));
+    list.append(assistant);
+    if (!copyChat) list.append(turnDetails(turn));
+    else {
+      const notice = window.CockpitOperations.copyTurnNotice(turn);
+      if (notice) {
+        const message = document.createElement("p");
+        message.className = "copy-turn-notice";
+        message.textContent = notice;
+        assistant.querySelector(".message-body").append(message);
+      }
+    }
   }
   setActiveTurn(runningTurnID, state.conversation.id);
   scrollToBottom();
@@ -1324,6 +1338,7 @@ function handleSSE(raw, turnId) {
 }
 
 function showAssistantToolActivity(turnId, data) {
+  if (isCopyChat()) return; // persisted audit remains available in Sessions
   const row = document.querySelector(`[data-turn-id="${CSS.escape(turnId)}"]`);
   const body = row?.querySelector(".message-body");
   if (!body || body.querySelector(`[data-assistant-tool-id="${CSS.escape(data.activity_id)}"]`)) return;
@@ -1504,7 +1519,7 @@ function updateTurnStatus(turnId, statusText) {
   const row = document.querySelector(`[data-turn-id="${CSS.escape(turnId)}"]`);
   const label = row?.querySelector(".typing-indicator span");
   if (label) {
-    label.textContent = statusText;
+    label.textContent = isCopyChat() ? "Analisando…" : statusText;
     scrollToBottom();
   }
 }
@@ -1661,8 +1676,8 @@ function updateSelectionControls() {
   byId("routing-settings-toggle").disabled = assistantMode;
   byId("attach-files").disabled = assistantMode;
   byId("voice-input").disabled = assistantMode;
-  byId("message-input").placeholder = assistantMode
-    ? "Peça ao assistente para consultar ou atuar nos chats…"
+  byId("message-input").placeholder = (assistantMode || isCopyChat())
+    ? "Converse com o Copy…"
     : "Mensagem para o agente…";
 }
 
@@ -2099,7 +2114,7 @@ function startVoiceInput() {
 
 function bindUI() {
   byId("new-chat").addEventListener("click", createConversation);
-  byId("assistant-chat").addEventListener("click", createAssistantSession);
+  byId("assistant-chat").addEventListener("click", () => createAssistantSession());
   byId("welcome-new").addEventListener("click", () => window.CockpitOperations?.enabled() ? createAssistantSession() : createConversation());
   byId("create-project").addEventListener("click", createInlineProject);
   byId("ai-create-project").addEventListener("click", () => openProjectModal("", true));

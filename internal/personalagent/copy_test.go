@@ -50,3 +50,20 @@ func TestCopySessionSeparatesIdentityFromUserInput(t *testing.T) {
 		t.Fatalf("saved session violates message contract: %v", err)
 	}
 }
+
+func TestCopyUsesDefaultCodexModelWithoutClientSelection(t *testing.T) {
+	service, adapter := newAssistantTestService(t, "get_cockpit_state", "{}")
+	session, err := service.CreateAssistantSession(context.Background(), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if session.Selection.ProviderID != "codex" || session.Selection.ModelID != "model-fast" || session.Selection.ApprovalPolicy != "on-request" {
+		t.Fatalf("unexpected Copy defaults: %+v", session.Selection)
+	}
+	// The fallback is deterministic even if the catalog has no marked default.
+	adapter.catalog.Models[0].Default = false
+	fallback, err := service.CreateAssistantSession(context.Background(), "", "")
+	if err != nil || fallback.Selection.ModelID != "model-fast" {
+		t.Fatalf("fallback model=%q, error=%v", fallback.Selection.ModelID, err)
+	}
+}

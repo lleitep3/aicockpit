@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {overview,statusLabel} = require("./operations.js");
+const {overview,statusLabel,copySessions,showCopyAction,copyTurnNotice} = require("./operations.js");
 
 test("overview scopes actual tasks and excludes archived/assistant sessions", () => {
   const projects = [{id:"a",name:"A",tasks:[{id:"1",status:"inProgress"},{id:"2",status:"done"},{id:"3",status:"blocked"},{id:"4",status:"monitoring"}]},{id:"b",name:"B",tasks:[{id:"1",status:"todo"}]}];
@@ -27,4 +27,25 @@ test("waiting runtime is blocked, not running", () => {
   assert.equal(v.active,0);
   assert.equal(v.running,0);
   assert.equal(statusLabel("waiting_runtime"),"Aguardando runtime");
+});
+
+test("Copy history is separate from execution history and scoped to the native agent", () => {
+  const sessions = [
+    {id:"copy",assistant_mode:true,agent_id:"copy"},
+    {id:"old",assistant_mode:true},
+    {id:"archived",assistant_mode:true,agent_id:"copy",archived:true},
+    {id:"executor",agent_id:"fullstack-engineer"},
+  ];
+  assert.deepEqual(copySessions(sessions).map(s=>s.id),["copy"]);
+  assert.deepEqual(overview([],sessions,"").sessions.map(s=>s.id),["executor"]);
+});
+test("Copy only surfaces actionable decisions and understandable errors", () => {
+  assert.equal(showCopyAction("pending"),true);
+  assert.equal(showCopyAction("approved"),true);
+  assert.equal(showCopyAction("queued"),false);
+  assert.equal(showCopyAction("rejected"),false);
+  assert.equal(copyTurnNotice({status:"completed"}),"");
+  assert.equal(copyTurnNotice({status:"running"}),"");
+  assert.match(copyTurnNotice({status:"failed",error:"technical details"}),/histórico/);
+  assert.doesNotMatch(copyTurnNotice({status:"failed",error:"technical details"}),/technical details/);
 });

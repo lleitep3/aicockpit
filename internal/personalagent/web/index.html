@@ -31,7 +31,7 @@
             <label class="ops-visually-hidden" for="ops-project">Projeto</label>
             <select id="ops-project"><option value="">Todos os projetos</option></select>
             <button id="ops-refresh" type="button">Atualizar</button>
-            <button id="ops-assistant-toggle" type="button" aria-expanded="true">Assistente</button>
+            <button id="ops-assistant-toggle" type="button" aria-expanded="true" aria-controls="ops-chat-panel">Copy</button>
           </div>
         </header>
         <p id="ops-sync" role="status" class="ops-sync">Carregando estado local…</p>
@@ -74,11 +74,15 @@
         </div>
       </aside>
 
-      <main class="main-panel">
+      <main class="main-panel" id="ops-chat-panel">
         <div class="ops-assistant-head" hidden>
-          <strong>✦ Copy</strong>
-          <small>Agente nativo · estado, conhecimento e supervisão</small>
-          <div class="ops-actions"><button id="ops-new-assistant" type="button">Nova sessão</button><button id="ops-close-assistant" type="button">Recolher</button></div>
+          <div class="ops-copy-title"><strong>Copy</strong><small>Seu orquestrador</small></div>
+          <div class="ops-actions">
+            <button id="ops-copy-history" type="button" title="Histórico e detalhes das sessões do Copy">Histórico</button>
+            <button id="ops-new-assistant" type="button" title="Iniciar nova conversa">Nova</button>
+            <button id="ops-expand-assistant" type="button" aria-pressed="false" title="Ampliar conversa">Ampliar</button>
+            <button id="ops-close-assistant" type="button" title="Recolher conversa">Recolher</button>
+          </div>
         </div>
         <header class="topbar">
           <div class="topbar-left">

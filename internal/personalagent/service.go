@@ -290,6 +290,15 @@ func (s *Service) CreateAssistantSession(ctx context.Context, modelID, reasoning
 		return Conversation{}, fmt.Errorf("load assistant model catalog: %w", err)
 	}
 	model, err := findModel(catalog, modelID)
+	if err != nil && modelID == "" {
+		// Use a selectable Codex model if the provider did not mark a default.
+		for _, candidate := range catalog.Models {
+			if candidate.Selectable {
+				model, err = candidate, nil
+				break
+			}
+		}
+	}
 	if err != nil {
 		return Conversation{}, err
 	}

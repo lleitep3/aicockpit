@@ -10,7 +10,19 @@
     const sessions=conversations.filter(s=>!s.assistant_mode&&!s.archived&&(!projectID||s.project_id===projectID));
     return {projects:selected,tasks,sessions,done:tasks.filter(t=>statusKey(t.status)==="done").length,active:tasks.filter(t=>["inprogress","test","review","validation","monitoring"].includes(statusKey(t.status))).length,blocked:tasks.filter(t=>statusKey(t.status)==="blocked"||t.demand?.status==="waiting_runtime").length,running:sessions.filter(s=>statusKey(s.latest_turn_status)==="running").length};
   }
-  const result={statusKey,statusLabel,overview};
+  function copySessions(conversations) {
+    return conversations.filter(s=>s.assistant_mode&&s.agent_id==="copy"&&!s.archived);
+  }
+  function showCopyAction(status) {
+    return status==="pending"||status==="approved";
+  }
+  function copyTurnNotice(turn) {
+    if(turn.status==="cancelled")return "Conversa interrompida a seu pedido.";
+    if(turn.status==="interrupted")return "A execução foi interrompida. Consulte o histórico da sessão.";
+    if(turn.status==="failed"||turn.error)return "Não consegui concluir esta resposta. Consulte o histórico da sessão.";
+    return "";
+  }
+  const result={statusKey,statusLabel,overview,copySessions,showCopyAction,copyTurnNotice};
   if(!doc)return result;
   const el=id=>doc.getElementById(id);
   const make=(tag,content,cls)=>{const node=doc.createElement(tag);if(content!==undefined)node.textContent=String(content);if(cls)node.className=cls;return node;};
@@ -20,9 +32,9 @@
   const empty=message=>make("p",message,"ops-empty");
   const formatDate=value=>{const time=Date.parse(value);return Number.isFinite(time)&&time>0?new Date(time).toLocaleString("pt-BR"):"Não informado";};
   const nav=[["overview","Visão geral"],["tasks","Tarefas"],["agents","Agentes"],["workflows","Workflows"],["sessions","Sessões"],["knowledge","Conhecimento"],["workspaces","Workspaces"]];
-  const data={projects:[],conversations:[],providers:[],profile:null,project:"",page:"overview",task:null,session:null,sessionRequest:0,ready:false,loading:false,open:true};
+  const data={projects:[],conversations:[],providers:[],profile:null,project:"",page:"overview",task:null,session:null,sessionRequest:0,ready:false,loading:false,open:true,expanded:false};
   function current(){return overview(data.projects,data.conversations,data.project);}
-  function page(name){data.page=name;data.task=null;data.session=null;data.sessionRequest++;render();}
+  function page(name){if(data.expanded)setAssistantPanel(true,false);data.page=name;data.task=null;data.session=null;data.sessionRequest++;render();}
   function labelStatus(value){return make("span",statusLabel(value),"ops-pill ops-"+statusKey(value));}
   function table(headers,rows){
     const table=make("table");const head=make("thead");append(head,append(make("tr"),...headers.map(h=>make("th",h))));
@@ -58,13 +70,14 @@
       if(!task)nodes=[button("Voltar às tarefas",()=>page("tasks")),empty("Tarefa não encontrada no estado atual.")];
       else nodes=[button("← Tarefas",()=>page("tasks")),heading(task.title||task.id,task.projectName+" · "+task.id),panel("Detalhes",facts([["Status",statusLabel(task.status)],["Responsáveis",(task.assignees||[]).join(", ")||"Não atribuída"],["Repositório",task.repository],["Criada",formatDate(task.created_at)],["Atualizada",formatDate(task.updated_at)]]),make("p",task.description||"Sem descrição registrada.")),panel("Workflow, sessões e evidências",...(task.demand?[facts([["Workflow",task.demand.workflow_id+" · v"+task.demand.workflow_version],["Estado do plano",statusLabel(task.demand.status)],["Entregável",task.demand.deliverable],["Critérios",(task.demand.acceptance_criteria||[]).join(" · ")],["Impedimento",task.demand.blocked_reason||"—"]]),table(["Etapa","Agente previsto","Status","Sessões"],(task.demand.stages||[]).map(s=>[s.name,s.agent_id,labelStatus(s.status),String((s.session_ids||[]).length)]))]:[empty("Sem workflow vinculado. Não inferimos vínculos pelo título.")]),button("Consultar Copy",()=>{if(!data.open)toggleAssistant();if(state.conversation&&!state.conversation.assistant_mode){state.conversation=null;renderConversation();}el("message-input").value="Consulte a tarefa "+task.id+" do projeto "+task.projectName+": "+(task.title||"")+". Qual é o próximo direcionamento?";el("message-input").dispatchEvent(new Event("input"));el("message-input").focus();}))];
     }else if(data.page==="sessions"){
-      nodes=[heading("Sessões","Conversas de execução existentes, por projeto."),panel("Histórico",sessionTable(v.sessions))];
+      nodes=[heading("Sessões","Histórico das execuções e da supervisão."),panel("Sessões de execução",sessionTable(v.sessions)),panel("Histórico do Copy — todos os projetos",sessionTable(copySessions(data.conversations)))];
     }else if(data.page==="session"){
       const s=data.session;
       nodes=[button("← Sessões",()=>page("sessions")),heading(s?.title||"Sessão",s?.id||"Carregando sessão…")];
       if(s){nodes.push(panel("Metadados",facts([["Workspace",s.workspace],["Provider",s.selection?.provider_id],["Modelo",s.selection?.model_id],["Criada",formatDate(s.created_at)],["Atualizada",formatDate(s.updated_at)]])));
         nodes.push(panel("Turnos",...(s.turns||[]).map(t=>append(make("div",undefined,"ops-turn"),labelStatus(t.status),facts([["Provider / modelo",(t.provider_id||"—")+" / "+(t.model_id||"—")],["Sessão nativa",t.native_session_id],["Duração",Number.isFinite(t.duration_ms)?t.duration_ms+" ms":"Não informado"],["Uso",t.usage?JSON.stringify(t.usage):"Não reportado"],["Eventos",String((t.events||[]).length)],["Erro",t.error||"—"]])))));
-        nodes.push(panel("Chat da sessão",...(s.messages||[]).slice(-40).map(m=>append(make("div",undefined,"ops-turn"),make("strong",m.role),make("p",m.content||""))),make("small","Até 40 mensagens recentes."),button("Abrir conversa completa",()=>openConversation(s.id))));
+        if(s.agent_id==="copy")nodes.push(panel("Detalhes técnicos e auditoria",...(s.turns||[]).map(t=>append(make("div",undefined,"ops-turn"),turnDetails(t),...(s.assistant_audit||[]).filter(e=>e.turn_id===t.id).map(e=>renderAssistantAuditEvent(e)))),empty(!(s.turns||[]).length?"Nenhum turno executado.":"Os registros ficam disponíveis aqui sem interromper a conversa com o Copy.")));
+        nodes.push(panel("Chat da sessão",...(s.messages||[]).slice(-40).map(m=>append(make("div",undefined,"ops-turn"),make("strong",m.role),make("p",m.content||""))),make("small","Até 40 mensagens recentes."),button("Abrir conversa completa",()=>{if(s.agent_id==="copy"&&!data.open)setAssistantPanel(true,false);openConversation(s.id);})));
       }else nodes.push(empty("Carregando ou sessão indisponível."));
     }else if(data.page==="agents"){
       nodes=[heading("Agentes e providers","Disponibilidade detectada pelo runtime atual; perfis de agentes ainda não provisionados."),panel("Providers locais",...data.providers.map(p=>append(make("div",undefined,"ops-turn"),make("strong",p.name||p.id),make("p",p.supported&&p.detected?"Detectado e suportado":"Indisponível ou não suportado"),make("small",p.status||"Status não informado")))),panel("Agente nativo",make("strong",data.profile?.display_name||"Copy"),make("p",data.profile?.description||"Perfil indisponível"),make("small","Skills: "+(data.profile?.skills||[]).join(" · "))),panel("Perfis previstos",make("p","Arquiteto · Full-stack Engineer · Frontend Engineer · QA / Reviewer · DevOps / SRE"),empty("Catálogo proposto; não executável até a integração do Agent Runtime."))];
@@ -101,20 +114,35 @@
     finally{data.loading=false;el("ops-refresh").disabled=false;}
   }
   function enabled(){return doc.body.classList.contains("ops-mode");}
-  function toggleAssistant(){data.open=!data.open;doc.body.classList.toggle("ops-chat-closed",!data.open);el("ops-assistant-toggle").setAttribute("aria-expanded",String(data.open));}
+  function setAssistantPanel(open,expanded=false){
+    data.open=Boolean(open);
+    data.expanded=data.open&&Boolean(expanded);
+    doc.body.classList.toggle("ops-chat-closed",!data.open);
+    doc.body.classList.toggle("ops-chat-expanded",data.expanded);
+    el("ops-assistant-toggle").setAttribute("aria-expanded",String(data.open));
+    const expand=el("ops-expand-assistant");
+    expand.setAttribute("aria-pressed",String(data.expanded));
+    expand.textContent=data.expanded?"Reduzir":"Ampliar";
+    expand.title=data.expanded?"Voltar ao painel lateral":"Ampliar conversa";
+  }
+  function toggleAssistant(){setAssistantPanel(!data.open,false);}
   function enter(){
     if(state.activeTurn&&!state.conversation?.assistant_mode){showToast("Conclua ou cancele o turno ativo antes de abrir as operações.");return;}
     doc.body.classList.add("ops-mode");doc.querySelector(".ops-navigation").hidden=false;doc.querySelector(".ops-content").hidden=false;doc.querySelector(".ops-assistant-head").hidden=false;
+    setAssistantPanel(data.open,data.expanded);
     if(state.conversation&&state.conversation.agent_id!=="copy"){const assistant=state.conversations.find(c=>c.agent_id==="copy"&&!c.archived);if(assistant)openConversation(assistant.id);else{state.conversation=null;renderConversation();updateSelectionControls();void createAssistantSession({focus:false});}}
     refresh();
   }
-  function leave(){doc.body.classList.remove("ops-mode");doc.querySelector(".ops-navigation").hidden=true;doc.querySelector(".ops-content").hidden=true;doc.querySelector(".ops-assistant-head").hidden=true;}
+  function leave(){setAssistantPanel(true,false);doc.body.classList.remove("ops-mode");doc.querySelector(".ops-navigation").hidden=true;doc.querySelector(".ops-content").hidden=true;doc.querySelector(".ops-assistant-head").hidden=true;}
   function start(){
     for(const [key,label] of nav){const b=button(label,()=>page(key));b.dataset.page=key;el("ops-menu").append(b);}
     el("ops-project").addEventListener("change",e=>{data.project=e.target.value;page("overview");});
     el("ops-refresh").addEventListener("click",refresh);
     el("ops-assistant-toggle").addEventListener("click",toggleAssistant);
-    el("ops-close-assistant").addEventListener("click",toggleAssistant);
+    el("ops-close-assistant").addEventListener("click",()=>setAssistantPanel(false,false));
+    el("ops-expand-assistant").addEventListener("click",()=>setAssistantPanel(true,!data.expanded));
+    el("ops-copy-history").addEventListener("click",()=>page("sessions"));
+    doc.addEventListener("keydown",event=>{if(enabled()&&data.expanded&&event.key==="Escape"){setAssistantPanel(true,false);el("ops-expand-assistant").focus();}});
     el("ops-new-assistant").addEventListener("click",()=>createAssistantSession());
     el("ops-legacy").addEventListener("click",leave);
     el("ops-return").addEventListener("click",enter);
