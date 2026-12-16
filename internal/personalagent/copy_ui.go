@@ -86,7 +86,13 @@ func verifyCopyUI(request CopyUIRequest, receipt CopyUIReceipt) CopyUIReceipt {
 	receipt.Verified=false
 	// Client reports a rendered DOM marker; it is not a security authority,
 	// and the receipt does not prove that a human read the screen.
-	if !receipt.Rendered {receipt.Reason="view_not_confirmed";return receipt}
+	if !receipt.Rendered {
+		switch receipt.Reason {
+		case "refresh_failed","user_navigation_or_inactive","state_changed_or_stale":
+		default: receipt.Reason="view_not_confirmed"
+		}
+		return receipt
+	}
 	expected,actual:=request.Target,receipt.Target
 	if actual.View!=expected.View||actual.ProjectID!=expected.ProjectID||actual.TaskID!=expected.TaskID||actual.SessionID!=expected.SessionID {
 		receipt.Reason="view_mismatch";return receipt

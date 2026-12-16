@@ -101,3 +101,14 @@ test("watched updates are relevant, deduplicated by actual state, and distinguis
   const blocked={...after,tasks:[{...task,demand:{...task.demand,status:"waiting_runtime"}}]};
   assert.match(watchedChanges(after,blocked,scope)[0].text,/Aguardando runtime/);
 });
+
+test("receipt omits missing revisions but preserves exact record timestamps",()=>{
+  const {viewMarker,receiptTarget}=require("./operations.js");
+  const overview=viewMarker("overview","p",null,null);
+  const receipt=receiptTarget(overview);
+  assert.equal(receipt.updated_at,undefined);
+  assert.equal(receipt.view,"overview");
+  const stamp="2026-12-16T15:21:03.123456789Z";
+  assert.equal(receiptTarget({...overview,updated_at:stamp}).updated_at,stamp);
+  assert.equal(overview.updated_at,"");
+});

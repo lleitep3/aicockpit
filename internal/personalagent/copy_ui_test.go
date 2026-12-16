@@ -1,6 +1,7 @@
 package personalagent
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 )
@@ -35,4 +36,13 @@ func TestCopyUIClientDoesNotBreakContinuity(t *testing.T){
 	a:=copyContextContract(CopyContextInput{ProjectID:"p",UIClientID:"one",NavigationRevision:1},"instructions",nil,"model")
 	b:=copyContextContract(CopyContextInput{ProjectID:"p",UIClientID:"two",NavigationRevision:5},"instructions",nil,"model")
 	if a.Contract!=b.Contract{t.Fatal("browser identity changes provider context")}
+}
+
+func TestOverviewReceiptWithoutRevision(t *testing.T){
+	var receipt CopyUIReceipt
+	if err:=json.Unmarshal([]byte(`{"request_id":"view","client_id":"browser","rendered":true,"target":{"view":"overview","project_id":"p"}}`),&receipt);err!=nil{t.Fatal(err)}
+	if !verifyCopyUI(CopyUIRequest{Target:CopyViewTarget{View:"overview",ProjectID:"p"}},receipt).Verified{t.Fatal("overview receipt rejected")}
+	receipt.Rendered=false
+	receipt.Reason="user_navigation_or_inactive"
+	if got:=verifyCopyUI(CopyUIRequest{},receipt);got.Verified||got.Reason!="user_navigation_or_inactive"{t.Fatalf("receipt=%+v",got)}
 }

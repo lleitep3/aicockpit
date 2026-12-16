@@ -48,6 +48,14 @@
     }
     return marker;
   }
+  function receiptTarget(marker) {
+    // time.Time on the Go side rejects an empty timestamp. Views with no
+    // record revision must omit it instead of sending an empty string.
+    if (!marker) return {};
+    const target={...marker};
+    if(!target.updated_at)delete target.updated_at;
+    return target;
+  }
   function matchesView(marker,target){
     if(!marker||!target)return false;
     for(const key of ["view","project_id","task_id","session_id"]){
@@ -97,7 +105,7 @@
     }
     return changes;
   }
-  const result={statusKey,statusLabel,overview,copySessions,showCopyAction,copyTurnNotice,selectionForCopy,diagnosticExport,viewMarker,matchesView,eligibleView,watchedChanges};
+  const result={statusKey,statusLabel,overview,copySessions,showCopyAction,copyTurnNotice,selectionForCopy,diagnosticExport,viewMarker,receiptTarget,matchesView,eligibleView,watchedChanges};
   if(!doc)return result;
   const el=id=>doc.getElementById(id);
   const make=(tag,content,cls)=>{const node=doc.createElement(tag);if(content!==undefined)node.textContent=String(content);if(cls)node.className=cls;return node;};
@@ -289,7 +297,7 @@
     if(Date.parse(request.expires_at)<=Date.now()||!active())return;
     try{
       await api("/assistant/sessions/"+encodeURIComponent(conversationID)+"/turns/"+encodeURIComponent(turnID)+"/ui-receipt",{
-        method:"POST",body:JSON.stringify({request_id:request.id,client_id:clientID,rendered:Boolean(marker),target:marker||request.target,reason,verified:false})
+        method:"POST",body:JSON.stringify({request_id:request.id,client_id:clientID,rendered:Boolean(marker),target:receiptTarget(marker||request.target),reason,verified:false})
       });
     }catch{/* Timeout or duplicate receipt must not re-run the mutation. */}
   }
