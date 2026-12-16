@@ -115,6 +115,7 @@
   }
   function enabled(){return doc.body.classList.contains("ops-mode");}
   function setAssistantPanel(open,expanded=false){
+    if(!open)cancelCopyVoice();
     data.open=Boolean(open);
     data.expanded=data.open&&Boolean(expanded);
     doc.body.classList.toggle("ops-chat-closed",!data.open);
@@ -133,7 +134,7 @@
     if(state.conversation&&state.conversation.agent_id!=="copy"){const assistant=state.conversations.find(c=>c.agent_id==="copy"&&!c.archived);if(assistant)openConversation(assistant.id);else{state.conversation=null;renderConversation();updateSelectionControls();void createAssistantSession({focus:false});}}
     refresh();
   }
-  function leave(){setAssistantPanel(true,false);doc.body.classList.remove("ops-mode");doc.querySelector(".ops-navigation").hidden=true;doc.querySelector(".ops-content").hidden=true;doc.querySelector(".ops-assistant-head").hidden=true;}
+  function leave(){cancelCopyVoice();setAssistantPanel(true,false);doc.body.classList.remove("ops-mode");doc.querySelector(".ops-navigation").hidden=true;doc.querySelector(".ops-content").hidden=true;doc.querySelector(".ops-assistant-head").hidden=true;}
   function start(){
     for(const [key,label] of nav){const b=button(label,()=>page(key));b.dataset.page=key;el("ops-menu").append(b);}
     el("ops-project").addEventListener("change",e=>{data.project=e.target.value;page("overview");});

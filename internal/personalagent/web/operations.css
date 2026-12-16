@@ -84,7 +84,6 @@
 .ops-mode .main-panel #routing-panel,.copy-chat .main-panel #routing-panel,
 .ops-mode .main-panel .turn-details,.copy-chat .main-panel .turn-details,
 .ops-mode .main-panel .assistant-tool-activity,.copy-chat .main-panel .assistant-tool-activity,
-.ops-mode .main-panel #voice-input:disabled,.copy-chat .main-panel #voice-input:disabled,
 .ops-mode .main-panel #attach-files:disabled,.copy-chat .main-panel #attach-files:disabled { display:none !important; }
 .ops-mode .main-panel .composer-controls,.copy-chat .main-panel .composer-controls { flex:1 1 auto; }
 .ops-mode .main-panel .composer-actions,.copy-chat .main-panel .composer-actions { margin-left:auto; }
@@ -108,3 +107,14 @@
   .ops-mode .main-panel .conversation-view { padding:14px 12px; }
   .ops-mode .main-panel .composer-area { padding:10px; }
 }
+
+.voice-button { display:grid; place-items:center; }
+.voice-button .voice-stop { display:none; }
+.voice-button.recording .voice-stop { display:block; }
+.voice-button.recording .voice-mic { display:none; }
+.voice-button.recording { color:#ff9da2; border-color:#9e555e; background:#3d2630; }
+.voice-status { margin-top:10px; font-size:12px; color:#b3c5e3; line-height:1.45; }
+.voice-preview { margin-top:7px; padding:9px; font-size:13px; line-height:1.5; max-height:115px; overflow:auto; overflow-wrap:anywhere; color:#d3e1f2; border:1px solid #39475d; border-radius:7px; background:#152030; white-space:pre-wrap; }
+.ops-mode .main-panel #voice-input,.copy-chat .main-panel #voice-input { width:34px; height:34px; }
+#voice-cancel { font-size:11px; }
+.voice-status.hidden,.voice-preview.hidden,#voice-cancel.hidden { display:none !important; }

@@ -9,6 +9,8 @@ const state = {
   draft: { provider_id: "antigravity", model_id: "", reasoning_effort: "", approval_policy: "on-request", routing_mode: "manual" },
 };
 const byId = (id) => document.getElementById(id);
+let copyVoice = null;
+let voiceConversationID = "";
 const routeClasses = [
   { id: "quick", label: "Rápida", description: "Pedidos diretos, curtos e reformulações." },
   { id: "coding", label: "Código", description: "Implementar, corrigir, testar ou revisar código." },
@@ -950,6 +952,7 @@ async function createConversation(options = {}) {
 
 async function createAssistantSession({ focus = true } = {}) {
   if (state.creatingAssistant || state.activeTurn) return false;
+  cancelCopyVoice();
   state.creatingAssistant = true;
   try {
     // The native agent owns provider, model and execution defaults.
@@ -974,6 +977,7 @@ async function createAssistantSession({ focus = true } = {}) {
 }
 
 async function openConversation(id, resumeStream = true) {
+  if (state.conversation?.id !== id) cancelCopyVoice();
   setConversationLoading(true);
   try {
     const previousConversationID = state.conversation?.id;
@@ -1224,7 +1228,7 @@ function turnDetails(turn) {
 }
 
 async function sendMessage() {
-  if (state.activeTurn || state.sendingMessage) return;
+  if (state.activeTurn || state.sendingMessage || copyVoice?.busy) return;
   if (window.CockpitOperations?.enabled()) {
     if (state.conversation?.agent_id !== "copy") {
       await createAssistantSession();
@@ -1675,7 +1679,7 @@ function updateSelectionControls() {
   byId("routing-mode-toggle").disabled = assistantMode;
   byId("routing-settings-toggle").disabled = assistantMode;
   byId("attach-files").disabled = assistantMode;
-  byId("voice-input").disabled = assistantMode;
+  updateVoiceControls();
   byId("message-input").placeholder = (assistantMode || isCopyChat())
     ? "Converse com o Copy…"
     : "Mensagem para o agente…";
@@ -1801,14 +1805,16 @@ function updateSendButton() {
   const button = byId("send-message");
   if (!button) return;
   const loading = Boolean(state.activeTurn || state.sendingMessage);
-  button.disabled = loading;
+  button.disabled = loading || Boolean(copyVoice?.busy);
   button.classList.toggle("is-loading", loading);
   button.title = state.activeTurn
     ? state.activeTurnConversationID === state.conversation?.id
       ? "Aguardando resposta do agente"
       : "Outro chat ainda está em execução"
     : state.sendingMessage ? "Enviando mensagem…" : "Enviar mensagem";
+  if (copyVoice?.busy) button.title = "Conclua ou descarte o ditado antes de enviar";
   button.setAttribute("aria-label", button.title);
+  updateVoiceControls();
 }
 
 function updateAttachmentControls() {
@@ -2090,7 +2096,63 @@ async function saveRouting() {
   } catch (error) { showToast(error.message); }
 }
 
+function updateVoiceControls() {
+  const button = byId("voice-input");
+  if (!button) return;
+  const copy = isCopyChat();
+  const phase = copyVoice?.phase || "idle";
+  const busy = phase !== "idle";
+  const recording = phase === "recording";
+  button.disabled = copy
+    ? phase === "finishing" || (!busy && Boolean(state.activeTurn || state.sendingMessage || state.creatingAssistant))
+    : Boolean(state.conversation?.assistant_mode || state.activeTurn || state.sendingMessage);
+  if (copy) {
+    button.classList.toggle("recording", recording);
+    button.setAttribute("aria-pressed", String(recording));
+    button.title = recording ? "Parar gravação" : phase === "connecting" ? "Cancelar conexão" : phase === "finishing" ? "Finalizando transcrição" : "Ditar mensagem com AWS Transcribe";
+  } else {
+    button.title = "Ditado do navegador";
+  }
+  button.setAttribute("aria-label", button.title);
+  byId("voice-cancel").classList.toggle("hidden", !copy || !busy);
+  const status = byId("voice-status");
+  status.classList.toggle("hidden", !copy || !busy);
+  status.textContent = ({connecting:"Preparando microfone e AWS…",recording:"Gravando · clique no microfone para finalizar",finishing:"Finalizando transcrição…"})[phase] || "";
+}
+function cancelCopyVoice() {
+  if (copyVoice?.busy) copyVoice.cancel();
+}
+function startCopyVoice() {
+  if (copyVoice?.busy) { copyVoice.stop(); return; }
+  if (state.activeTurn || state.sendingMessage || state.creatingAssistant) return;
+  if (!window.CockpitVoice) { showToast("Atualize a página para carregar o ditado AWS."); return; }
+  voiceConversationID = state.conversation?.id || "";
+  if (!copyVoice) copyVoice=window.CockpitVoice.createRecorder({
+    requestSession:signal=>api("/transcription",{method:"POST",body:"{}",signal}),
+    onState:()=>updateSendButton(),
+    onPreview:text=>{
+      const preview=byId("voice-preview");
+      preview.textContent=text;
+      preview.classList.toggle("hidden",!text);
+    },
+    onFinish:(text,warning)=>{
+      if ((state.conversation?.id||"")!==voiceConversationID || !isCopyChat()) {
+        showToast("A conversa mudou; o ditado foi descartado.");
+        return;
+      }
+      const input=byId("message-input");
+      input.value += (input.value && !/\\s$/.test(input.value) ? " " : "")+text;
+      resizeInput();
+      input.focus();
+      if(warning)showToast(warning);
+    },
+    onError:message=>showToast(message)
+  });
+  void copyVoice.start();
+}
+
 function startVoiceInput() {
+  if (isCopyChat()) { startCopyVoice(); return; }
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Recognition) {
     showToast("Este navegador não oferece reconhecimento de voz.");
@@ -2189,6 +2251,8 @@ function bindUI() {
     button.addEventListener("click", () => setApprovalPolicy(button.dataset.approval));
   }
   byId("voice-input").addEventListener("click", startVoiceInput);
+  byId("voice-cancel").addEventListener("click", cancelCopyVoice);
+  window.addEventListener("pagehide", cancelCopyVoice);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) checkConversationUpdates();
   });
