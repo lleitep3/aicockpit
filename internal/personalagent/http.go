@@ -21,6 +21,9 @@ var webAssets embed.FS
 
 const maximumRequestBodyBytes = 10 << 20
 
+// Overridden by the preview supervisor using the exact Git commit.
+var agentBuildRevision = "local"
+
 type HTTPHandler struct {
 	service *Service
 	token   string
@@ -34,6 +37,7 @@ func NewHTTPHandler(service *Service, token, host string) http.Handler {
 	assets, _ := fs.Sub(webAssets, "web")
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handler.serveIndex)
+	mux.HandleFunc("/healthz",handler.health)
 	mux.Handle("/app.css", http.FileServer(http.FS(assets)))
 	mux.Handle("/markdown.js", http.FileServer(http.FS(assets)))
 	mux.Handle("/interaction.js", http.FileServer(http.FS(assets)))
@@ -58,6 +62,7 @@ func (h *HTTPHandler) serveIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page := strings.Replace(string(data), "__COCKPIT_TOKEN__", h.token, 1)
+	page = strings.Replace(page,"__COCKPIT_REVISION__",agentBuildRevision,1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.WriteString(w, page)
@@ -674,4 +679,16 @@ func (h *HTTPHandler) transcription(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, session)
+}
+
+func (h *HTTPHandler) health(w http.ResponseWriter,r *http.Request){
+	if r.Method!=http.MethodGet{methodNotAllowed(w);return}
+	w.Header().Set("Cache-Control","no-store")
+	active:=0
+	if h.service!=nil{
+		h.service.mu.Lock()
+		active=len(h.service.active)
+		h.service.mu.Unlock()
+	}
+	writeJSON(w,http.StatusOK,map[string]any{"service":"cockpit-agent","status":"ok","revision":agentBuildRevision,"active_turns":active})
 }

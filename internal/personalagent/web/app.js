@@ -2272,6 +2272,23 @@ function bindUI() {
   });
 }
 
+async function checkPreviewRevision() {
+  if (document.hidden || state.activeTurn || state.sendingMessage || state.creatingAssistant ||
+      state.addingAttachments || state.attachments.length || copyVoice?.busy ||
+      byId("message-input").value.trim()) return;
+  const loaded=document.querySelector('meta[name="cockpit-revision"]')?.content;
+  if (!loaded) return;
+  try {
+    const response=await fetch("/healthz",{cache:"no-store"});
+    if(!response.ok)return;
+    const health=await response.json();
+    if(health.service==="cockpit-agent" && health.revision && health.revision!==loaded &&
+       !state.activeTurn && !state.sendingMessage && !state.creatingAssistant &&
+       !state.addingAttachments && !state.attachments.length && !copyVoice?.busy &&
+       !byId("message-input").value.trim() && !document.hidden) window.location.reload();
+  }catch{/* The supervisor may be between two healthy versions. */}
+}
+
 async function init() {
   bindUI();
   const operations = window.CockpitOperations?.start() || false;
@@ -2289,6 +2306,7 @@ async function init() {
   } catch (error) { showToast(error.message); }
   updateNotificationButton();
   setInterval(checkConversationUpdates, 15_000);
+  setInterval(checkPreviewRevision, 5000);
   window.CockpitOperations?.refresh();
 }
 
