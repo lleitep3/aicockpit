@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"time"
+
+	"github.com/lleitep3/aicockpit/internal/project"
 )
 
 const CurrentSchemaVersion = 3
@@ -89,6 +91,7 @@ type Project struct {
 // ProjectTask is a read-only projection of the canonical project board.
 // It does not imply a workflow run, an active agent, or a linked conversation.
 type ProjectTask struct {
+	Demand *project.DemandPlan `json:"demand,omitempty"`
 	ID          string    `json:"id"`
 	Title       string    `json:"title"`
 	Description string    `json:"description,omitempty"`

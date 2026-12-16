@@ -1,22 +1,16 @@
 /* Native operations view. Existing services remain authoritative. */
 (function () {
   const create = function operationsModule(host,doc){
-  const statusNames={todo:"A fazer",backlog:"Backlog",ready:"Pronta",inprogress:"Em andamento",test:"Em teste",review:"Em revisão",validation:"Validação",monitoring:"Em monitoramento",blocked:"Bloqueada",paused:"Pausada",done:"Concluída",cancelled:"Cancelada",running:"Em execução",completed:"Concluída",failed:"Falhou",interrupted:"Interrompida",awaitingapproval:"Aguardando aprovação"};
+  const statusNames={planned:"Planejada",waitingruntime:"Aguardando runtime",todo:"A fazer",backlog:"Backlog",ready:"Pronta",inprogress:"Em andamento",test:"Em teste",review:"Em revisão",validation:"Validação",monitoring:"Em monitoramento",blocked:"Bloqueada",paused:"Pausada",done:"Concluída",cancelled:"Cancelada",running:"Em execução",completed:"Concluída",failed:"Falhou",interrupted:"Interrompida",awaitingapproval:"Aguardando aprovação"};
   const statusKey=value=>String(value||"").toLowerCase().replace(/[\s_-]/g,"");
   const statusLabel=value=>statusNames[statusKey(value)]||String(value||"Não informado");
   function overview(projects,conversations,projectID){
     const selected=projects.filter(p=>!projectID||p.id===projectID);
     const tasks=selected.flatMap(p=>(p.tasks||[]).map(t=>({...t,projectID:p.id,projectName:p.name})));
     const sessions=conversations.filter(s=>!s.assistant_mode&&!s.archived&&(!projectID||s.project_id===projectID));
-    return {projects:selected,tasks,sessions,done:tasks.filter(t=>statusKey(t.status)==="done").length,active:tasks.filter(t=>["inprogress","test","review","validation","monitoring"].includes(statusKey(t.status))).length,blocked:tasks.filter(t=>statusKey(t.status)==="blocked").length,running:sessions.filter(s=>statusKey(s.latest_turn_status)==="running").length};
+    return {projects:selected,tasks,sessions,done:tasks.filter(t=>statusKey(t.status)==="done").length,active:tasks.filter(t=>["inprogress","test","review","validation","monitoring"].includes(statusKey(t.status))).length,blocked:tasks.filter(t=>statusKey(t.status)==="blocked"||t.demand?.status==="waiting_runtime").length,running:sessions.filter(s=>statusKey(s.latest_turn_status)==="running").length};
   }
-  const workflows=[
-    {name:"Nova funcionalidade",steps:["Inception","Implementação","Validação","Entrega"]},
-    {name:"Correção de bug",steps:["Diagnóstico","Correção","Validação","Entrega","Monitoramento pós-entrega","Encerramento e aprendizado"]},
-    {name:"Code review",steps:["Contexto","Revisão","Testes","Parecer"]},
-    {name:"Deploy DEV",steps:["Preflight","Build","Deploy","Smoke test"]}
-  ];
-  const result={statusKey,statusLabel,overview,workflows};
+  const result={statusKey,statusLabel,overview};
   if(!doc)return result;
   const el=id=>doc.getElementById(id);
   const make=(tag,content,cls)=>{const node=doc.createElement(tag);if(content!==undefined)node.textContent=String(content);if(cls)node.className=cls;return node;};
@@ -36,7 +30,7 @@
     return append(make("div",undefined,"ops-table"),append(table,head,body));
   }
   function taskTable(tasks){
-    return tasks.length?table(["Tarefa","Status","Responsáveis","Atualização"],tasks.map(t=>[button(t.title||t.id,()=>{data.task={id:t.id,projectID:t.projectID};data.page="task";render();}),labelStatus(t.status),(t.assignees||[]).join(", ")||"Não atribuída",formatDate(t.updated_at||t.created_at)])):empty("Nenhuma tarefa registrada neste projeto.");
+    return tasks.length?table(["Tarefa","Status","Responsáveis","Atualização"],tasks.map(t=>[button(t.title||t.id,()=>{data.task={id:t.id,projectID:t.projectID};data.page="task";render();}),labelStatus(t.demand?.status==="waiting_runtime"?t.demand.status:t.status),(t.assignees||[]).join(", ")||"Não atribuída",formatDate(t.updated_at||t.created_at)])):empty("Nenhuma tarefa registrada neste projeto.");
   }
   function sessionTable(sessions){
     return sessions.length?table(["Sessão","Estado do último turno","Atualização"],sessions.map(s=>[button(s.title||s.id,()=>openSession(s.id)),labelStatus(s.latest_turn_status),formatDate(s.updated_at)])):empty("Nenhuma sessão vinculada a este projeto.");
@@ -56,13 +50,13 @@
     if(data.page==="overview"){
       const metrics=make("div",undefined,"ops-kpis");
       for(const [label,value] of [["Tarefas",v.tasks.length],["Em andamento",v.active],["Bloqueadas",v.blocked],["Concluídas",v.done]])append(metrics,append(make("section",undefined,"ops-kpi"),make("small",label),make("strong",value)));
-      nodes=[heading("Visão geral",selected?.description||"Acompanhe os projetos, tarefas e sessões registrados no Cockpit."),metrics,panel("Tarefas do projeto",taskTable(v.tasks)),panel("Sessões recentes",make("p",v.running+" sessões com último turno registrado em execução. Não equivale a agentes Docker ativos.","ops-muted"),sessionTable(v.sessions.slice(0,6))),panel("Atenção",empty("Gates, evidências, monitoramento pós-entrega e delegação por tarefa ainda não conectados ao runtime."))];
+      nodes=[heading("Visão geral",selected?.description||"Acompanhe os projetos, tarefas e sessões registrados no Cockpit."),metrics,panel("Tarefas do projeto",taskTable(v.tasks)),panel("Sessões recentes",make("p",v.running+" sessões com último turno registrado em execução. Não equivale a agentes Docker ativos.","ops-muted"),sessionTable(v.sessions.slice(0,6))),panel("Atenção",empty("Copy pode registrar demandas e planos; execução isolada, gates e telemetria aguardam integração."))];
     }else if(data.page==="tasks"){
       nodes=[heading("Tarefas","Quadro persistido do Project Manager."),panel("Todas as tarefas",taskTable(v.tasks))];
     }else if(data.page==="task"){
       const task=v.tasks.find(t=>t.id===data.task?.id&&t.projectID===data.task?.projectID);
       if(!task)nodes=[button("Voltar às tarefas",()=>page("tasks")),empty("Tarefa não encontrada no estado atual.")];
-      else nodes=[button("← Tarefas",()=>page("tasks")),heading(task.title||task.id,task.projectName+" · "+task.id),panel("Detalhes",facts([["Status",statusLabel(task.status)],["Responsáveis",(task.assignees||[]).join(", ")||"Não atribuída"],["Repositório",task.repository],["Criada",formatDate(task.created_at)],["Atualizada",formatDate(task.updated_at)]]),make("p",task.description||"Sem descrição registrada.")),panel("Workflow, sessões e evidências",empty("Não existe vínculo durável entre esta tarefa e sessões/workflow nesta versão. Não inferimos vínculos pelo título."),button("Consultar assistente",()=>{if(!data.open)toggleAssistant();if(state.conversation&&!state.conversation.assistant_mode){state.conversation=null;renderConversation();}el("message-input").value="Consulte a tarefa "+task.id+" do projeto "+task.projectName+": "+(task.title||"")+". Qual é o próximo direcionamento?";el("message-input").dispatchEvent(new Event("input"));el("message-input").focus();}))];
+      else nodes=[button("← Tarefas",()=>page("tasks")),heading(task.title||task.id,task.projectName+" · "+task.id),panel("Detalhes",facts([["Status",statusLabel(task.status)],["Responsáveis",(task.assignees||[]).join(", ")||"Não atribuída"],["Repositório",task.repository],["Criada",formatDate(task.created_at)],["Atualizada",formatDate(task.updated_at)]]),make("p",task.description||"Sem descrição registrada.")),panel("Workflow, sessões e evidências",...(task.demand?[facts([["Workflow",task.demand.workflow_id+" · v"+task.demand.workflow_version],["Estado do plano",statusLabel(task.demand.status)],["Entregável",task.demand.deliverable],["Critérios",(task.demand.acceptance_criteria||[]).join(" · ")],["Impedimento",task.demand.blocked_reason||"—"]]),table(["Etapa","Agente previsto","Status","Sessões"],(task.demand.stages||[]).map(s=>[s.name,s.agent_id,labelStatus(s.status),String((s.session_ids||[]).length)]))]:[empty("Sem workflow vinculado. Não inferimos vínculos pelo título.")]),button("Consultar Copy",()=>{if(!data.open)toggleAssistant();if(state.conversation&&!state.conversation.assistant_mode){state.conversation=null;renderConversation();}el("message-input").value="Consulte a tarefa "+task.id+" do projeto "+task.projectName+": "+(task.title||"")+". Qual é o próximo direcionamento?";el("message-input").dispatchEvent(new Event("input"));el("message-input").focus();}))];
     }else if(data.page==="sessions"){
       nodes=[heading("Sessões","Conversas de execução existentes, por projeto."),panel("Histórico",sessionTable(v.sessions))];
     }else if(data.page==="session"){
@@ -75,7 +69,7 @@
     }else if(data.page==="agents"){
       nodes=[heading("Agentes e providers","Disponibilidade detectada pelo runtime atual; perfis de agentes ainda não provisionados."),panel("Providers locais",...data.providers.map(p=>append(make("div",undefined,"ops-turn"),make("strong",p.name||p.id),make("p",p.supported&&p.detected?"Detectado e suportado":"Indisponível ou não suportado"),make("small",p.status||"Status não informado")))),panel("Agente nativo",make("strong",data.profile?.display_name||"Copy"),make("p",data.profile?.description||"Perfil indisponível"),make("small","Skills: "+(data.profile?.skills||[]).join(" · "))),panel("Perfis previstos",make("p","Arquiteto · Full-stack Engineer · Frontend Engineer · QA / Reviewer · DevOps / SRE"),empty("Catálogo proposto; não executável até a integração do Agent Runtime."))];
     }else if(data.page==="workflows"){
-      nodes=[heading("Workflows","Templates de UX propostos, ainda não executáveis."),...workflows.map(w=>panel(w.name,make("p",w.steps.join(" → ")),make("small","Definição de produto · aguardando motor e gates.")))];
+      nodes=[heading("Workflows","Catálogo nativo versionado. Execução isolada ainda indisponível."),...(data.profile?.workflows||[]).map(w=>panel(w.name,make("small",w.id+" · v"+w.version),table(["Etapa","Agente previsto","Entregável"],w.stages.map(s=>[s.name,s.agent_id,s.deliverable]))))];
     }else if(data.page==="knowledge"){
       nodes=[heading("Conhecimento","Bases referenciadas pelos projetos cadastrados."),...v.projects.map(p=>panel(p.name,(p.knowledge_bases||[]).length?make("p",p.knowledge_bases.join(" · ")):empty("Sem bases vinculadas.")))];
     }else if(data.page==="workspaces"){

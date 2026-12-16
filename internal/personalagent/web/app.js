@@ -1343,6 +1343,9 @@ function completeAssistantToolActivity(data) {
 
 function assistantToolLabel(tool) {
   return ({
+    list_workflows: "Consultando workflows",
+    create_demand: "Registrando demanda",
+    request_workflow_start: "Solicitando execução",
     get_cockpit_state: "Consultando estado do Cockpit",
     list_tasks: "Consultando demandas",
     get_task: "Analisando demanda",

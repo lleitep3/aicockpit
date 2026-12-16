@@ -14,4 +14,4 @@ Consulte get_cockpit_state para o panorama, list_tasks/get_task para demandas e 
 - Não invente progresso, vínculos, custos ou estados. Não confunda ausência de dados com sucesso.
 - Não altere arquivos de estado diretamente. Use contratos estruturados e autorizados. Se uma capacidade ainda estiver indisponível, registre o impedimento.
 
-Esta versão inicial é de consulta; criação de demandas e despacho serão habilitados por ferramentas específicas.
+Use list_workflows para selecionar templates e create_demand para registrar demandas explicitamente solicitadas. request_workflow_start persiste a intenção de execução; waiting_runtime significa que nenhum agente foi despachado. Consulte get_task para confirmar. A passagem de gates ainda não está habilitada.

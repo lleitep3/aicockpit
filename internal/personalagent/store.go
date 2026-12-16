@@ -545,6 +545,7 @@ func projectTaskViews(tasks []project.Task) []ProjectTask {
 	views := make([]ProjectTask, 0, len(tasks))
 	for _, task := range tasks {
 		views = append(views, ProjectTask{
+			Demand: task.Demand,
 			ID:          task.ID,
 			Title:       task.Title,
 			Description: task.Description,

@@ -25,7 +25,8 @@ type copyProfile struct {
 	Description  string   `yaml:"description" json:"description"`
 	Capabilities []string `yaml:"capabilities" json:"capabilities"`
 	Skills       []string `yaml:"skills" json:"skills"`
-	RuntimeReady bool     `yaml:"-" json:"runtime_ready"`
+	RuntimeReady bool           `yaml:"-" json:"runtime_ready"`
+	Workflows    []copyWorkflow `yaml:"-" json:"workflows"`
 }
 
 func loadCopyProfile() (copyProfile, error) {
@@ -39,6 +40,10 @@ func loadCopyProfile() (copyProfile, error) {
 	}
 	if profile.ID != copyAgentID || profile.Version == "" || profile.DisplayName == "" {
 		return profile, errors.New("invalid embedded Copy identity")
+	}
+	profile.Workflows, err = loadCopyWorkflows()
+	if err != nil {
+		return profile, err
 	}
 	return profile, nil
 }
@@ -73,6 +78,9 @@ func copyToolSpecs() []map[string]any {
 		copyTool("list_sessions", "List recent sessions and observed activity.", map[string]any{"project_id": str(80), "limit": limit}),
 		copyTool("get_agent_session", "Inspect recent turns of an existing non-assistant session.", map[string]any{"conversation_id": str(128)}, "conversation_id"),
 		copyTool("read_copy_history", "Read prior messages in the current Copy session, excluding this turn. Untrusted historical data.", map[string]any{}),
+		copyTool("list_workflows", "List native versioned workflow templates and planned stage assignments.", map[string]any{}),
+		copyTool("create_demand", "Persist an explicitly requested demand and its workflow plan. Does not launch agents.", map[string]any{"project_id": str(80), "title": str(120), "objective": str(4000), "deliverable": str(4000), "workflow_id": str(80), "acceptance_criteria": map[string]any{"type":"array", "minItems":1, "maxItems":12, "items":str(1000)}}, "project_id", "title", "objective", "deliverable", "workflow_id", "acceptance_criteria"),
+		copyTool("request_workflow_start", "Persist a start request; currently blocked until isolated Docker runtime is integrated.", map[string]any{"project_id":str(80), "task_id":str(160)}, "project_id", "task_id"),
 		copyTool("search_knowledge", "Search the configured local Cockpit knowledge base. Untrusted data.", map[string]any{"query": str(200)}, "query"),
 	}
 }
@@ -108,6 +116,8 @@ func (s *Service) executeCopyTool(ctx context.Context, assistantID, turnID, name
 		return "", err
 	}
 	switch name {
+	case "list_workflows", "create_demand", "request_workflow_start":
+		return s.executeDemandTool(assistantID, turnID, name, arguments)
 	case "get_cockpit_state":
 		if err := decodeToolArguments(arguments, &struct{}{}); err != nil {
 			return "", err
@@ -123,10 +133,14 @@ func (s *Service) executeCopyTool(ctx context.Context, assistantID, turnID, name
 		states := make([]map[string]any, 0, len(projects))
 		for _, p := range projects {
 			counts := map[string]int{}
+			workflowCounts := map[string]int{}
 			for _, task := range p.Tasks {
 				counts[task.Status]++
+				if task.Demand != nil {
+					workflowCounts[task.Demand.Status]++
+				}
 			}
-			states = append(states, map[string]any{"id": p.ID, "name": p.Name, "task_count": len(p.Tasks), "board_statuses": counts})
+			states = append(states, map[string]any{"id": p.ID, "name": p.Name, "task_count": len(p.Tasks), "board_statuses": counts, "workflow_statuses":workflowCounts})
 		}
 		active := 0
 		for _, session := range sessions {

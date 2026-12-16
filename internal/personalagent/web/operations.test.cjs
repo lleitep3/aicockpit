@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {overview,statusLabel,workflows} = require("./operations.js");
+const {overview,statusLabel} = require("./operations.js");
 
 test("overview scopes actual tasks and excludes archived/assistant sessions", () => {
   const projects = [{id:"a",name:"A",tasks:[{id:"1",status:"inProgress"},{id:"2",status:"done"},{id:"3",status:"blocked"},{id:"4",status:"monitoring"}]},{id:"b",name:"B",tasks:[{id:"1",status:"todo"}]}];
@@ -21,8 +21,10 @@ test("absent tasks do not become invented task data", () => {
   assert.equal(statusLabel(""),"Não informado");
   assert.equal(statusLabel("in_progress"),"Em andamento");
 });
-test("bug fix workflow includes monitoring before closure", () => {
-  const steps = workflows.find(w=>w.name==="Correção de bug").steps;
-  assert.equal(steps.at(-2),"Monitoramento pós-entrega");
-  assert.equal(steps.at(-1),"Encerramento e aprendizado");
+test("waiting runtime is blocked, not running", () => {
+  const v = overview([{id:"a",tasks:[{id:"1",status:"todo",demand:{status:"waiting_runtime"}}]}],[],"a");
+  assert.equal(v.blocked,1);
+  assert.equal(v.active,0);
+  assert.equal(v.running,0);
+  assert.equal(statusLabel("waiting_runtime"),"Aguardando runtime");
 });
