@@ -26,8 +26,14 @@ def run(cwd, *args, capture=False):
     # RTK remains in use for human-facing test/build output.
     command = list(args) if capture else ["rtk", *args]
     print("Preview step: " + " ".join(args), flush=True)
+    # The private supervisor uses 077, but existing test fixtures create
+    # files with explicit 0755/0644 modes and expect those modes to survive.
+    # Isolate the conventional test umask to the child process only.
+    # Git, build, server and supervisor state keep the inherited mask.
+    test_umask = 0o022 if args[:2] in (("go", "test"), ("node", "--test")) else -1
     return subprocess.run(command, cwd=cwd, check=True, text=True,
-                          stdout=subprocess.PIPE if capture else None).stdout
+                          stdout=subprocess.PIPE if capture else None,
+                          umask=test_umask).stdout
 
 
 def health(port):

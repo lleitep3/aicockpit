@@ -1,4 +1,7 @@
 import importlib.util
+import os
+import stat
+import sys
 from pathlib import Path
 import subprocess
 import tempfile
@@ -90,8 +93,38 @@ class SupervisorTests(unittest.TestCase):
             run.return_value.stdout = self.new + "\n"
             self.assertEqual(module.run(self.source, "git", "rev-parse", "HEAD", capture=True), self.new + "\n")
             self.assertEqual(run.call_args.args[0], ["git", "rev-parse", "HEAD"])
+            self.assertEqual(run.call_args.kwargs["umask"], -1)
             module.run(self.source, "go", "test", "./...")
             self.assertEqual(run.call_args.args[0], ["rtk", "go", "test", "./..."])
+            self.assertEqual(run.call_args.kwargs["umask"], 0o022)
+            module.run(self.source, "go", "build", ".")
+            self.assertEqual(run.call_args.kwargs["umask"], -1)
+
+    def test_test_subprocess_umask_does_not_leak_to_supervisor(self):
+        tools = self.directory / "tools"
+        tools.mkdir(mode=0o700)
+        rtk = tools / "rtk"
+        rtk.write_text('#!/bin/sh\nexec "$@"\n')
+        rtk.chmod(0o700)
+        # Reproduce the Go permission fixtures with real child file creation.
+        for name in ("go", "node"):
+            tool = tools / name
+            tool.write_text(f"#!{sys.executable}\nimport os, sys\nfd = os.open(sys.argv[-1], os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o755)\nos.close(fd)\n")
+            tool.chmod(0o700)
+        previous = os.umask(0o077)
+        try:
+            with patch.dict(os.environ, {"PATH": str(tools) + os.pathsep + os.environ.get("PATH", "")}):
+                module.run(self.source, "go", "test", "go-test-mode")
+                module.run(self.source, "node", "--test", "node-test-mode")
+                module.run(self.source, "go", "build", "build-mode")
+            fd = os.open(self.source / "private-mode", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o755)
+            os.close(fd)
+            for name in ("go-test-mode", "node-test-mode"):
+                self.assertEqual(stat.S_IMODE((self.source / name).stat().st_mode), 0o755)
+            for name in ("build-mode", "private-mode"):
+                self.assertEqual(stat.S_IMODE((self.source / name).stat().st_mode), 0o700)
+        finally:
+            os.umask(previous)
 
 
 if __name__ == "__main__":
