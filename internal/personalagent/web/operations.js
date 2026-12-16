@@ -22,7 +22,21 @@
     if(turn.status==="failed"||turn.error)return "Não consegui concluir esta resposta. Consulte o histórico da sessão.";
     return "";
   }
-  const result={statusKey,statusLabel,overview,copySessions,showCopyAction,copyTurnNotice};
+  function selectionForCopy(project, task) {
+    return {project_id:task?.projectID||project||"",task_id:task?.id||""};
+  }
+  function diagnosticExport(session) {
+    // Deliberate local export: exclude attachment bodies, secrets/credentials,
+    // workspace paths, approval payloads and provider event contents.
+    return {
+      id:session.id,agent_id:session.agent_id,agent_version:session.agent_version,
+      updated_at:session.updated_at,
+      messages:(session.messages||[]).map(m=>({id:m.id,turn_id:m.turn_id,role:m.role,content:m.content,created_at:m.created_at})),
+      turns:(session.turns||[]).map(t=>({id:t.id,status:t.status,model_id:t.model_id,context_transfer_mode:t.context_transfer_mode,copy_context:t.copy_context,duration_ms:t.duration_ms,error:t.error})),
+      assistant_audit:(session.assistant_audit||[]).map(e=>({turn_id:e.turn_id,tool:e.tool,status:e.status,duration_ms:e.duration_ms,error:e.error,occurred_at:e.occurred_at}))
+    };
+  }
+  const result={statusKey,statusLabel,overview,copySessions,showCopyAction,copyTurnNotice,selectionForCopy,diagnosticExport};
   if(!doc)return result;
   const el=id=>doc.getElementById(id);
   const make=(tag,content,cls)=>{const node=doc.createElement(tag);if(content!==undefined)node.textContent=String(content);if(cls)node.className=cls;return node;};
@@ -34,6 +48,7 @@
   const nav=[["overview","Visão geral"],["tasks","Tarefas"],["agents","Agentes"],["workflows","Workflows"],["sessions","Sessões"],["knowledge","Conhecimento"],["workspaces","Workspaces"]];
   const data={projects:[],conversations:[],providers:[],profile:null,project:"",page:"overview",task:null,session:null,sessionRequest:0,ready:false,loading:false,open:true,expanded:false};
   function current(){return overview(data.projects,data.conversations,data.project);}
+  function contextSelection(){return selectionForCopy(data.project,data.page==="task"?data.task:null);}
   function page(name){if(data.expanded)setAssistantPanel(true,false);data.page=name;data.task=null;data.session=null;data.sessionRequest++;render();}
   function labelStatus(value){return make("span",statusLabel(value),"ops-pill ops-"+statusKey(value));}
   function table(headers,rows){
@@ -54,6 +69,8 @@
     const target=el("ops-view");
     const selected=data.projects.find(p=>p.id===data.project);
     el("ops-project-name").textContent=selected?.name||"Todos os projetos";
+    const scope=contextSelection();
+    el("ops-copy-scope").textContent=scope.project_id?(data.projects.find(p=>p.id===scope.project_id)?.name||scope.project_id)+(scope.task_id?" · "+scope.task_id:""):"Todos os projetos";
     el("ops-crumb").textContent="Operações / "+(nav.find(n=>n[0]===data.page)?.[1]||({task:"Tarefa",session:"Sessão"}[data.page]||"Detalhe"));
     for(const b of el("ops-menu").querySelectorAll("button"))b.setAttribute("aria-current",b.dataset.page===data.page?"page":"false");
     if(!data.ready){target.replaceChildren(empty("Aguardando leitura do estado local."));return;}
@@ -77,7 +94,7 @@
       if(s){nodes.push(panel("Metadados",facts([["Workspace",s.workspace],["Provider",s.selection?.provider_id],["Modelo",s.selection?.model_id],["Criada",formatDate(s.created_at)],["Atualizada",formatDate(s.updated_at)]])));
         nodes.push(panel("Turnos",...(s.turns||[]).map(t=>append(make("div",undefined,"ops-turn"),labelStatus(t.status),facts([["Provider / modelo",(t.provider_id||"—")+" / "+(t.model_id||"—")],["Sessão nativa",t.native_session_id],["Duração",Number.isFinite(t.duration_ms)?t.duration_ms+" ms":"Não informado"],["Uso",t.usage?JSON.stringify(t.usage):"Não reportado"],["Eventos",String((t.events||[]).length)],["Erro",t.error||"—"]])))));
         if(s.agent_id==="copy")nodes.push(panel("Detalhes técnicos e auditoria",...(s.turns||[]).map(t=>append(make("div",undefined,"ops-turn"),turnDetails(t),...(s.assistant_audit||[]).filter(e=>e.turn_id===t.id).map(e=>renderAssistantAuditEvent(e)))),empty(!(s.turns||[]).length?"Nenhum turno executado.":"Os registros ficam disponíveis aqui sem interromper a conversa com o Copy.")));
-        nodes.push(panel("Chat da sessão",...(s.messages||[]).slice(-40).map(m=>append(make("div",undefined,"ops-turn"),make("strong",m.role),make("p",m.content||""))),make("small","Até 40 mensagens recentes."),button("Abrir conversa completa",()=>{if(s.agent_id==="copy"&&!data.open)setAssistantPanel(true,false);openConversation(s.id);})));
+        nodes.push(panel("Chat da sessão",...(s.messages||[]).slice(-40).map(m=>append(make("div",undefined,"ops-turn"),make("strong",m.role),make("p",m.content||""))),make("small","Até 40 mensagens recentes."),button("Exportar diagnóstico",()=>{const payload=diagnosticExport(s);const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));const a=make("a");a.href=url;a.download="cockpit-session-"+s.id+".json";a.click();host.setTimeout(()=>URL.revokeObjectURL(url),1000);}),button("Abrir conversa completa",()=>{if(s.agent_id==="copy"&&!data.open)setAssistantPanel(true,false);openConversation(s.id);})));
       }else nodes.push(empty("Carregando ou sessão indisponível."));
     }else if(data.page==="agents"){
       nodes=[heading("Agentes e providers","Disponibilidade detectada pelo runtime atual; perfis de agentes ainda não provisionados."),panel("Providers locais",...data.providers.map(p=>append(make("div",undefined,"ops-turn"),make("strong",p.name||p.id),make("p",p.supported&&p.detected?"Detectado e suportado":"Indisponível ou não suportado"),make("small",p.status||"Status não informado")))),panel("Agente nativo",make("strong",data.profile?.display_name||"Copy"),make("p",data.profile?.description||"Perfil indisponível"),make("small","Skills: "+(data.profile?.skills||[]).join(" · "))),panel("Perfis previstos",make("p","Arquiteto · Full-stack Engineer · Frontend Engineer · QA / Reviewer · DevOps / SRE"),empty("Catálogo proposto; não executável até a integração do Agent Runtime."))];
@@ -152,7 +169,7 @@
     // Start in overview without initiating a provider or loading an arbitrary chat.
     enter();return true;
   }
-  return {...result,start,refresh,enabled,leave};
+  return {...result,start,refresh,enabled,leave,contextSelection};
 };
   if (typeof module !== "undefined" && module.exports) module.exports = create(null, null);
   else window.CockpitOperations = create(window, document);

@@ -1012,6 +1012,7 @@ func (s *Service) startTurn(
 	conversationID, content string,
 	attachments []Attachment,
 	approvedAction *AssistantAction,
+	copySelection ...*CopyContextInput,
 ) (string, error) {
 	content = strings.TrimSpace(content)
 	if content == "" && len(attachments) == 0 {
@@ -1039,7 +1040,15 @@ func (s *Service) startTurn(
 	}
 	var project *Project
 	var developerInstructions string
+	var copyContext *CopyTurnContext
+	var copyTools []map[string]any
+	var selected CopyContextInput
 	sandbox := "workspace-write"
+	if len(copySelection)>0 && copySelection[0]!=nil {
+		if !conversation.AssistantMode { return "", errors.New("contexto Copy requer sessão de assistente") }
+		selected = *copySelection[0]
+		if err := s.validateCopyContext(selected); err != nil { return "", err }
+	}
 	if conversation.AssistantMode {
 		profile, profileErr := loadCopyProfile()
 		if profileErr != nil {
@@ -1079,9 +1088,6 @@ func (s *Service) startTurn(
 	if err != nil {
 		return "", err
 	}
-	if conversation.AssistantMode {
-		conversation.NativeSessions = make(map[string]string)
-	}
 	if approvedAction != nil && conversation.Selection != approvedAction.DestinationConfig {
 		return "", errors.New("destination selection changed after approval")
 	}
@@ -1111,7 +1117,14 @@ func (s *Service) startTurn(
 	var nativeSessionID, transferMode string
 	var contextMessageIDs []string
 	if conversation.AssistantMode {
-		transferMode = "copy_history_tool"
+		copyTools = append(assistantToolSpecs(), copyToolSpecs()...)
+		current := copyContextContract(selected, developerInstructions, copyTools, selection.ModelID)
+		copyContext = &current
+		nativeSessionID, transferMode = copyNativeContext(conversation,current)
+		developerInstructions = copyContextInstructions(developerInstructions,selected,nativeSessionID=="" && len(conversation.Messages)>0)
+		for _, message := range conversation.Messages {
+			contextMessageIDs = append(contextMessageIDs,message.ID)
+		}
 	} else {
 		nativeSessionID, transferMode, contextMessageIDs, prompt, err = prepareProviderContext(conversation, selection.ProviderID, prompt)
 		if err != nil {
@@ -1135,6 +1148,7 @@ func (s *Service) startTurn(
 		conversation.Title = truncateTitle(title)
 	}
 	conversation.Turns = append(conversation.Turns, Turn{
+		CopyContext: copyContext,
 		AgentID: conversation.AgentID,
 		AgentVersion: conversation.AgentVersion,
 		ID:                      turnID,
@@ -1190,7 +1204,7 @@ func (s *Service) startTurn(
 	}
 	if conversation.AssistantMode {
 		request.DeveloperInstructions = developerInstructions
-		request.Tools = append(assistantToolSpecs(), copyToolSpecs()...)
+		request.Tools = copyTools
 		request.OnToolCall = func(toolCtx context.Context, name string, arguments json.RawMessage) (string, error) {
 			return s.runAssistantTool(toolCtx, conversationID, turnID, name, arguments)
 		}
@@ -1326,7 +1340,7 @@ func (s *Service) executeAssistantTool(
 	arguments json.RawMessage,
 ) (string, error) {
 	switch name {
-	case "get_cockpit_state", "list_tasks", "get_task", "list_sessions", "get_agent_session", "read_copy_history", "search_knowledge", "list_workflows", "create_demand", "request_workflow_start":
+	case "get_cockpit_state", "get_current_context", "list_tasks", "get_task", "list_sessions", "get_agent_session", "read_copy_history", "search_knowledge", "list_workflows", "create_demand", "request_workflow_start":
 		return s.executeCopyTool(ctx, assistantID, turnID, name, arguments)
 	case "list_conversations":
 		var input struct {

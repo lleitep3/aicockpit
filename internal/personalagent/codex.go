@@ -120,13 +120,17 @@ func (a *CodexAdapter) RunTurn(
 			return result, err
 		}
 	} else {
-		response, err := client.Call(ctx, "thread/resume", map[string]any{
-			"threadId":              threadID,
-			"cwd":                   request.Workspace,
+		params := map[string]any{
+			"threadId": threadID,
+			"cwd": request.Workspace,
 			"runtimeWorkspaceRoots": []string{request.Workspace},
-			"sandbox":               sandbox,
-			"approvalPolicy":        approvalPolicy,
-		})
+			"sandbox": sandbox,
+			"approvalPolicy": approvalPolicy,
+		}
+		if len(request.Tools)>0 && request.DeveloperInstructions!="" {
+			params["developerInstructions"] = request.DeveloperInstructions
+		}
+		response, err := client.Call(ctx, "thread/resume", params)
 		if err != nil {
 			return result, fmt.Errorf("resume Codex thread: %w", err)
 		}

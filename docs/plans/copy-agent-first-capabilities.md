@@ -13,3 +13,7 @@ O catálogo inicial tem quatro templates versionados, com etapas e perfis planej
 ## Ajuste de UX — 16/12/2026
 
 O chat do Copy deve ser simples. Provider Codex, modelo padrão, raciocínio, roteamento e política de aprovação são responsabilidades internas, não controles do chat. O servidor resolve o modelo padrão quando o cliente não envia uma escolha. Não mudar a política de aprovação nem remover registros de auditoria. Mostrar decisões reais pendentes e avisos compreensíveis de falha; preservar todos os detalhes técnicos em Sessões → Histórico do Copy. Painel lateral mais largo, com ampliação/redução, recolhimento e histórico; manter a navegação e os demais chats legados. Validação visual e testes Go/Node completos pendentes no checkout local.
+
+## Correções de continuidade e contexto — 16/12/2026
+
+A seleção de projeto/tarefa é validada no backend e registrada por turno; não altera o prompt do usuário. Retomada nativa Codex somente após turno concluído e contrato idêntico (seleção, instruções, ferramentas e modelo). Mudança de contrato ou sessão legada exige thread nova e recuperação paginada do histórico. Não repetir automaticamente um turno que possa ter produzido efeitos. Exportação local de diagnóstico com mensagens, IDs, estados, erros e auditoria; não inclui anexos ou payloads de aprovação. O texto ainda pode conter dados sensíveis e deve ser revisado antes de compartilhar. Testes Go de contrato adicionados; execução integral depende do checkout e Codex locais.

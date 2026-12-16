@@ -204,11 +204,12 @@ func (h *HTTPHandler) assistant(w http.ResponseWriter, r *http.Request, parts []
 		var request struct {
 			Content     string       `json:"content"`
 			Attachments []Attachment `json:"attachments"`
+			Context CopyContextInput `json:"context"`
 		}
 		if !decodeBody(w, r, &request) {
 			return
 		}
-		turnID, err := h.service.StartTurn(sessionID, request.Content, request.Attachments)
+		turnID, err := h.service.StartCopyTurn(sessionID, request.Content, request.Attachments, request.Context)
 		if err != nil {
 			writeError(w, http.StatusConflict, "assistant_turn_start_failed", err.Error())
 			return

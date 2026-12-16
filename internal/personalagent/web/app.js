@@ -1251,7 +1251,7 @@ async function sendMessage() {
       : `/conversations/${state.conversation.id}/messages`;
     const result = await api(messagePath, {
       method: "POST",
-      body: JSON.stringify({ content, attachments }),
+      body: JSON.stringify({ content, attachments, ...(state.conversation.assistant_mode ? {context:window.CockpitOperations?.contextSelection()||{project_id:""}} : {}) }),
     });
     input.value = "";
     state.attachments = [];
@@ -1366,6 +1366,7 @@ function assistantToolLabel(tool) {
     list_workflows: "Consultando workflows",
     create_demand: "Registrando demanda",
     request_workflow_start: "Solicitando execução",
+    get_current_context: "Consultando contexto selecionado",
     get_cockpit_state: "Consultando estado do Cockpit",
     list_tasks: "Consultando demandas",
     get_task: "Analisando demanda",

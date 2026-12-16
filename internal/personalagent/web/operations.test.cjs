@@ -49,3 +49,18 @@ test("Copy only surfaces actionable decisions and understandable errors", () => 
   assert.match(copyTurnNotice({status:"failed",error:"technical details"}),/histórico/);
   assert.doesNotMatch(copyTurnNotice({status:"failed",error:"technical details"}),/technical details/);
 });
+
+test("Copy receives selected project and task as structured context",()=>{
+  const {selectionForCopy}=require("./operations.js");
+  assert.deepEqual(selectionForCopy("p1",null),{project_id:"p1",task_id:""});
+  assert.deepEqual(selectionForCopy("p1",{projectID:"p2",id:"t"}),{project_id:"p2",task_id:"t"});
+  assert.deepEqual(selectionForCopy("",null),{project_id:"",task_id:""});
+});
+test("diagnostic export keeps message roles and omits attachment bodies and approval payloads",()=>{
+  const {diagnosticExport}=require("./operations.js");
+  const result=diagnosticExport({id:"s",messages:[{role:"user",content:"Oi",attachments:[{content:"binary"}]}],turns:[{id:"t",workspace:"secret-path"}],assistant_actions:[{content:"secret-action"}]});
+  assert.equal(result.messages[0].role,"user");
+  assert.equal(result.messages[0].attachments,undefined);
+  assert.equal(result.turns[0].workspace,undefined);
+  assert.equal(result.assistant_actions,undefined);
+});

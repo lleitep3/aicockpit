@@ -146,6 +146,7 @@ type ExecutionEvent struct {
 }
 
 type Turn struct {
+	CopyContext *CopyTurnContext `json:"copy_context,omitempty"`
 	AgentID string `json:"agent_id,omitempty"`
 	AgentVersion string `json:"agent_version,omitempty"`
 	ID                      string           `json:"id"`
