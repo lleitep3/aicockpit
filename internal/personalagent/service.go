@@ -52,6 +52,7 @@ type Service struct {
 	providers *ProviderRegistry
 	workspace string
 	mu        sync.Mutex
+	copySessionMu sync.Mutex
 	wg        sync.WaitGroup
 	locks     map[string]*sync.Mutex
 	active    map[string]*activeTurn
@@ -1122,6 +1123,9 @@ func (s *Service) startTurn(
 		current := copyContextContract(selected, developerInstructions, copyTools, selection.ModelID)
 		copyContext = &current
 		nativeSessionID, transferMode = copyNativeContext(conversation,current)
+		if nativeSessionID=="" && conversation.CopyThreadPending {
+			return "",errors.New("A criação anterior da conversa Codex ficou sem confirmação. Recupere a sessão existente ou solicite explicitamente uma nova; o Copy não criará outra automaticamente.")
+		}
 		developerInstructions = copyContextInstructions(developerInstructions,selected,nativeSessionID=="" && len(conversation.Messages)>0)
 		for _, message := range conversation.Messages {
 			contextMessageIDs = append(contextMessageIDs,message.ID)
@@ -1206,6 +1210,8 @@ func (s *Service) startTurn(
 	if conversation.AssistantMode {
 		request.DeveloperInstructions = developerInstructions
 		request.Tools = copyTools
+		request.OnNativeThreadStarting = func() error { return s.markCopyThreadStarting(conversationID,turnID) }
+		request.OnNativeSession = func(nativeID string) error { return s.persistCopyNativeSession(conversationID,turnID,nativeID) }
 		request.OnToolCall = func(toolCtx context.Context, name string, arguments json.RawMessage) (string, error) {
 			return s.runAssistantTool(toolCtx, conversationID, turnID, name, arguments)
 		}
@@ -2105,6 +2111,7 @@ func (s *Service) executeTurn(
 			turn.NativeTurnID = result.NativeTurnID
 			turn.CLIVersion = result.CLIVersion
 			turn.Events = result.Events
+			turn.ContextUsage = result.ContextUsage
 			switch {
 			case errors.Is(runErr, context.Canceled):
 				turn.Status = "cancelled"
@@ -2141,13 +2148,14 @@ func (s *Service) executeTurn(
 				resolvedAssistantActions = append(resolvedAssistantActions, *action)
 			}
 		}
-		if result.NativeSessionID != "" && (!conversation.AssistantMode || runErr == nil) {
+		if result.NativeSessionID != "" && (!conversation.AssistantMode || conversation.NativeSessions["codex"]=="" || conversation.NativeSessions["codex"]==result.NativeSessionID) {
 			if conversation.NativeSessions == nil {
 				conversation.NativeSessions = make(map[string]string)
 			}
 			for _, turn := range conversation.Turns {
 				if turn.ID == turnID {
 					conversation.NativeSessions[turn.ProviderID] = result.NativeSessionID
+					if conversation.AssistantMode { conversation.CopyThreadPending=false }
 					break
 				}
 			}

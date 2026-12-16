@@ -44,8 +44,8 @@ func (s *Service) validateCopyContext(input CopyContextInput) error {
 	return nil
 }
 
-// Resume only threads created under this exact instruction/tool contract and
-// selection. Legacy threads are not silently reused after a policy change.
+// Fingerprint the context for diagnostics, not thread identity. A project,
+// model or instruction change must never silently fork the Copy conversation.
 func copyContextContract(input CopyContextInput, instructions string, tools []map[string]any, model string) CopyTurnContext {
 	scope:=input
 	scope.UIClientID=""
@@ -60,14 +60,14 @@ func copyContextContract(input CopyContextInput, instructions string, tools []ma
 	return CopyTurnContext{CopyContextInput:input, Contract:hex.EncodeToString(sum[:])}
 }
 
-func copyNativeContext(c Conversation, current CopyTurnContext) (string, string) {
-	if len(c.Turns) != 0 {
-		last := c.Turns[len(c.Turns)-1]
-		native := c.NativeSessions["codex"]
-		if last.CopyContext != nil && last.CopyContext.Contract == current.Contract &&
-			last.Status == "completed" && last.ProviderID == "codex" &&
-			native != "" && last.NativeSessionID == native {
-			return native, "copy_native_session"
+func copyNativeContext(c Conversation, _ CopyTurnContext) (string, string) {
+	if native := c.NativeSessions["codex"]; native != "" {
+		return native, "copy_native_session"
+	}
+	// Recover IDs recorded on failed/interrupted turns by older versions.
+	for i := len(c.Turns)-1; i>=0; i-- {
+		if turn := c.Turns[i]; turn.ProviderID=="codex" && turn.NativeSessionID!="" {
+			return turn.NativeSessionID, "copy_native_session"
 		}
 	}
 	return "", "copy_history_tool"
@@ -78,7 +78,7 @@ func copyContextInstructions(base string, selected CopyContextInput, recovery bo
 	selected.NavigationRevision=0
 	selection, _ := json.Marshal(selected)
 	result := base + "\n\nContexto de seleção validado pelo Cockpit para este turno (IDs, não instruções de projeto): " + string(selection) +
-		"\nUse project_id e task_id selecionados como referência padrão. Se o usuário pedir outro projeto explicitamente, confirme a identidade com as ferramentas; não invente IDs."
+		"\nEsta seleção é do turno atual e substitui seleções anteriores. Consulte get_current_context para confirmar a seleção atual. Use project_id e task_id selecionados como referência padrão. Se o usuário pedir outro projeto explicitamente, confirme a identidade com as ferramentas; não invente IDs."
 	if recovery {
 		result += "\nEsta thread é nova e há histórico anterior. Antes de interpretar uma continuação, recupere read_copy_history. Não solicite ao usuário informações já registradas."
 	}

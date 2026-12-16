@@ -146,6 +146,7 @@ type ExecutionEvent struct {
 }
 
 type Turn struct {
+	ContextUsage *ContextWindowUsage `json:"context_usage,omitempty"`
 	CopyContext *CopyTurnContext `json:"copy_context,omitempty"`
 	AgentID string `json:"agent_id,omitempty"`
 	AgentVersion string `json:"agent_version,omitempty"`
@@ -180,6 +181,13 @@ type Turn struct {
 	Usage                   *Usage           `json:"usage,omitempty"`
 }
 
+// ContextWindowUsage is the last model request's reported token count, not
+// the sum of all requests in the thread. It is an estimate of occupancy.
+type ContextWindowUsage struct {
+	Tokens int64 `json:"tokens"`
+	Window int64 `json:"window"`
+}
+
 type Usage struct {
 	InputTokens  *int64   `json:"input_tokens,omitempty"`
 	OutputTokens *int64   `json:"output_tokens,omitempty"`
@@ -187,6 +195,7 @@ type Usage struct {
 }
 
 type Conversation struct {
+	CopyThreadPending bool `json:"copy_thread_pending,omitempty"`
 	AgentID string `json:"agent_id,omitempty"`
 	AgentVersion string `json:"agent_version,omitempty"`
 	SchemaVersion        int                   `json:"schema_version"`
@@ -267,6 +276,8 @@ type ApprovalRequest struct {
 }
 
 type RunRequest struct {
+	OnNativeThreadStarting func() error `json:"-"`
+	OnNativeSession func(string) error `json:"-"`
 	DeveloperInstructions string
 	TurnID          string
 	ProviderID      string
@@ -284,6 +295,7 @@ type RunRequest struct {
 }
 
 type RunResult struct {
+	ContextUsage *ContextWindowUsage
 	NativeSessionID string
 	NativeTurnID    string
 	CLIVersion      string

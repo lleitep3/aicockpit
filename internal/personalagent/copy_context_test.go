@@ -8,16 +8,21 @@ func TestCopyNativeContext(t *testing.T) {
 	input:=CopyContextInput{ProjectID:"demo",TaskID:"T1"}
 	contract:=copyContextContract(input,"instructions",copyToolSpecs(),"model")
 	c:=Conversation{NativeSessions:map[string]string{"codex":"native"},Turns:[]Turn{{ProviderID:"codex",NativeSessionID:"native",Status:"completed",CopyContext:&contract}}}
-	for _,tc:=range []struct{name string;current CopyTurnContext;status string;want string}{
-		{"matching",contract,"completed","native"},
-		{"changed selection",copyContextContract(CopyContextInput{ProjectID:"other"},"instructions",copyToolSpecs(),"model"),"completed",""},
-		{"changed instructions",copyContextContract(input,"updated",copyToolSpecs(),"model"),"completed",""},
-		{"interrupted",contract,"interrupted",""},
+	for _,tc:=range []struct{name string;current CopyTurnContext;status string}{
+		{"matching",contract,"completed"},
+		{"changed selection",copyContextContract(CopyContextInput{ProjectID:"other"},"instructions",copyToolSpecs(),"model"),"completed"},
+		{"changed instructions",copyContextContract(input,"updated",nil,"model"),"completed"},
+		{"changed model",copyContextContract(input,"instructions",copyToolSpecs(),"different"),"completed"},
+		{"interrupted",contract,"interrupted"},
+		{"failed",contract,"failed"},
 	}{
-		t.Run(tc.name,func(t *testing.T){c.Turns[0].Status=tc.status;got,_:=copyNativeContext(c,tc.current);if got!=tc.want{t.Fatalf("native=%q, want %q",got,tc.want)}})
+		t.Run(tc.name,func(t *testing.T){c.Turns[0].Status=tc.status;got,mode:=copyNativeContext(c,tc.current);if got!="native"||mode!="copy_native_session"{t.Fatalf("native=%q mode=%q",got,mode)}})
 	}
 	c.Turns[0].CopyContext=nil
-	if got,_:=copyNativeContext(c,contract);got!=""{t.Fatal("legacy thread reused")}
+	c.NativeSessions=nil
+	if got,_:=copyNativeContext(c,contract);got!="native"{t.Fatal("native ID from legacy turn lost")}
+	c.Turns=nil
+	if got,_:=copyNativeContext(c,contract);got!=""{t.Fatal("new conversation incorrectly inherited an ID")}
 }
 
 func TestCopyHistoryPaginatesAndKeepsRoles(t *testing.T) {

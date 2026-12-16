@@ -112,3 +112,12 @@ test("receipt omits missing revisions but preserves exact record timestamps",()=
   assert.equal(receiptTarget({...overview,updated_at:stamp}).updated_at,stamp);
   assert.equal(overview.updated_at,"");
 });
+
+test("context status uses the reported model window rather than accumulated conversation usage",()=>{
+  const {copyContextStatus}=require("./operations.js");
+  assert.equal(copyContextStatus({tokens:96000,window:128000}).percent,75);
+  assert.equal(copyContextStatus({tokens:230400,window:256000}).percent,90);
+  assert.match(copyContextStatus({tokens:230400,window:256000}).label,/compactar/);
+  assert.equal(copyContextStatus({tokens:1000,window:0}),null);
+  assert.equal(copyContextStatus(null),null);
+});

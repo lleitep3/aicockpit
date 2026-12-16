@@ -950,7 +950,7 @@ async function createConversation(options = {}) {
   }
 }
 
-async function createAssistantSession({ focus = true } = {}) {
+async function createAssistantSession({ focus = true, newSession = false } = {}) {
   if (state.creatingAssistant || state.activeTurn) return false;
   cancelCopyVoice();
   state.creatingAssistant = true;
@@ -958,10 +958,11 @@ async function createAssistantSession({ focus = true } = {}) {
     // The native agent owns provider, model and execution defaults.
     const conversation = await api("/assistant/sessions", {
       method: "POST",
-      body: "{}",
+      body: JSON.stringify({new_session:newSession}),
     });
     state.activeProjectId = "";
-    state.conversation = conversation;
+    await openConversation(conversation.id);
+    if(state.conversation?.id!==conversation.id)return false;
     await loadConversations();
     renderConversation();
     updateSelectionControls();
@@ -1025,6 +1026,10 @@ function renderConversation() {
   const copyChat = isCopyChat();
   document.body.classList.toggle("copy-chat", copyChat);
   window.CockpitOperations?.renderNotice();
+  const contextBadge=byId("ops-copy-context");
+  const usage=state.conversation?.agent_id==="copy"?state.conversation.turns?.at(-1)?.context_usage:null;
+  const context=window.CockpitOperations?.copyContextStatus(usage);
+  if(contextBadge){contextBadge.hidden=!context||context.percent<75;contextBadge.textContent=context&&context.percent>=75?context.label:"";}
   updateAttachmentControls();
   const welcome = byId("welcome");
   const list = byId("message-list");
@@ -1186,6 +1191,7 @@ function turnDetails(turn) {
     ["Exit code", turn.exit_code ?? "indisponível"],
     ["Mensagens no contexto", turn.context_source_message_ids?.length ?? 0],
     ["Uso reportado", formatUsage(turn.usage)],
+    ["Janela de contexto (estimativa)", window.CockpitOperations?.copyContextStatus(turn.context_usage)?.label || "indisponível"],
   ];
   for (const [label, value] of fields) {
     const cell = document.createElement("div");
@@ -2297,9 +2303,9 @@ async function init() {
     state.defaultWorkspace = workspace.path;
     byId("workspace").textContent = workspace.path;
     await Promise.all([loadProjects(), loadConversations()]);
-    const firstActive = state.conversations.find((item) => !item.archived && (!operations || item.agent_id === "copy"));
-    if (firstActive) await openConversation(firstActive.id);
-    else if (operations) await createAssistantSession({ focus: false });
+    const firstActive = state.conversations.find((item) => !item.archived);
+    if (operations) await createAssistantSession({ focus: false });
+    else if (firstActive) await openConversation(firstActive.id);
     else updateSelectionControls();
     renderConversation();
     updateTopbarProjectState();

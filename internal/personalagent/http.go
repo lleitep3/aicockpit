@@ -176,16 +176,19 @@ func (h *HTTPHandler) assistant(w http.ResponseWriter, r *http.Request, parts []
 			var request struct {
 				ModelID         string `json:"model_id"`
 				ReasoningEffort string `json:"reasoning_effort"`
+				NewSession bool `json:"new_session"`
 			}
 			if !decodeBody(w, r, &request) {
 				return
 			}
-			session, err := h.service.CreateAssistantSession(r.Context(), request.ModelID, request.ReasoningEffort)
+			session, created, err := h.service.OpenAssistantSession(r.Context(), request.ModelID, request.ReasoningEffort,request.NewSession)
 			if err != nil {
 				writeError(w, http.StatusBadRequest, "assistant_session_create_failed", err.Error())
 				return
 			}
-			writeJSON(w, http.StatusCreated, session)
+			status:=http.StatusOK
+			if created {status=http.StatusCreated}
+			writeJSON(w,status,session)
 		default:
 			methodNotAllowed(w)
 		}
