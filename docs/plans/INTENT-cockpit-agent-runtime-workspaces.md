@@ -182,7 +182,7 @@ Uma tarefa pode atravessar várias sessões, runs, agentes e repos. Uma sessão 
 
 | Máquina | Caminho ilustrativo | Exceções |
 | --- | --- | --- |
-| Task | backlog → ready → in_progress → review → validation → done | blocked, paused, cancelled; retorno a implementação se gate falhar. |
+| Task | backlog → ready → in_progress → review → validation → monitoring (quando aplicável) → done | blocked, paused, cancelled; retorno a diagnóstico/implementação se gate falhar ou houver recorrência. |
 | Workflow | inception → construction → operations (etapas internas definidas pelo workflow) | etapas opcionais/condicionais, gates, reabertura e revisão explícita. |
 | Run | queued → provisioning → running → succeeded | failed, interrupted, cancelled, awaiting_approval; timeout e retry controlados. |
 
@@ -212,6 +212,20 @@ Persistir o snapshot materializado e eventos relevantes atomicamente, com IDs de
 A retomada usa workspace preservado, workflow, critérios, resultados, último checkpoint, erros, próximos passos e histórico autorizado. Retomar a thread nativa quando possível; caso contrário, criar sessão nova com contexto canônico. Persistência do provider não pode ser condição para recuperar a tarefa.
 
 O progresso é calculado a partir de etapas/gates satisfeitos (ex.: 3 de 5), não de estimativas do modelo. Explicitar denominator, etapas opcionais, reaberturas e versão do workflow; não confundir progresso, tempo decorrido e esforço restante.
+
+### Monitoramento pós-entrega e validação do resultado
+
+Decisão de produto de 16/12/2026: o workflow de correção de bug inclui uma etapa formal de Operations após o deploy/smoke test e antes do encerramento. Entrega técnica e resolução efetiva são marcos distintos.
+
+Na Inception/diagnóstico, registrar contrato de observação: assinatura do bug, métricas/eventos, fonte, ambiente, versão, baseline comparável, janela, volume mínimo, limiares de sucesso/regressão e responsável. Se a instrumentação não existir, tratar como parte do trabalho ou impedimento explícito. New Relic é candidato a fonte para o Partilhar ABA.
+
+Durante a janela, coletar dados de forma determinística e persistir observações, timestamps, versão, volume, fonte, próxima coleta e decisão do gate. Não exigir sessão de IA ou container permanentemente ativo; o runtime aciona o orquestrador/agente em caso de evento relevante, falha de coleta, recorrência ou decisão pendente. A coleta deve sobreviver a reinícios e não duplicar alertas/execuções.
+
+- Critérios atendidos com evidência suficiente: autorizar encerramento e curadoria do aprendizado.
+- Recorrência ou regressão: registrar evidência, notificar e retornar ao diagnóstico/correção, preservando a mesma tarefa e histórico. Rollback segue autorização e política do ambiente.
+- Dados insuficientes, ausência de tráfego ou telemetria indisponível: manter gate pendente/impedimento; não inferir sucesso. Reavaliar janela e instrumentação.
+
+A janela e os limiares são definidos por tarefa/ambiente e não possuem duração universal. O dashboard mostra Em monitoramento, evolução antes/depois, período, cobertura e conclusão do gate; separa tempo de observação de tempo efetivo de agente. O MVP deve demonstrar o contrato com pelo menos um fluxo de observação verificável, sem presumir uma integração real antes da validação. Detalhes de UX em [UX Cockpit Operations Center](UX-cockpit-operations-center-mvp.md).
 
 ## 8. Agent Runtime em Docker
 
@@ -271,6 +285,7 @@ Desenvolver em fatias verticais; integrar estado, workspace, runtime e chat cedo
 - [ ] Disparo simultâneo/duplicado é bloqueado ou reconciliado; aprovação expirada/repetida não produz efeito duplicado.
 - [ ] Agente não consegue ler/escrever outros projetos, acessar socket Docker ou usar credenciais não autorizadas; testes negativos comprovam as fronteiras.
 - [ ] Integração/publicação respeitam os gates, autorização e evidências reais; tarefa finaliza apenas após satisfazer seus critérios.
+- [ ] Correção de bug permanece em monitoramento após a entrega; observações persistidas e critérios de cobertura/sucesso determinam encerramento ou retorno à correção. Dados insuficientes ou falha de coleta não geram sucesso falso; retomada não duplica alertas.
 - [ ] Limpeza preserva alterações locais, commits não integrados, arquivos importantes e evidências; dry-run mostra o que faria e por quê.
 - [ ] Uma tarefa multi-repo pode ser acompanhada como uma unidade e seus workspaces são inventariáveis.
 - [ ] Relatório do piloto demonstra progresso, lead time, sessões, falhas, retomadas, evidências e custo/uso quando disponível.
