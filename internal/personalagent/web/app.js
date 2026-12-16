@@ -973,6 +973,7 @@ async function createAssistantSession({ focus = true } = {}) {
     return false;
   } finally {
     state.creatingAssistant = false;
+    updateSendButton();
   }
 }
 
@@ -2141,7 +2142,7 @@ function startCopyVoice() {
         return;
       }
       const input=byId("message-input");
-      input.value += (input.value && !/\\s$/.test(input.value) ? " " : "")+text;
+      input.value += (input.value && !/\s$/.test(input.value) ? " " : "")+text;
       resizeInput();
       input.focus();
       if(warning)showToast(warning);

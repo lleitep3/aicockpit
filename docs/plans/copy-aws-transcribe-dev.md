@@ -15,3 +15,7 @@ Não houve alteração na infraestrutura AWS. Cobrança por uso; limite de três
 ## Validação
 
 Conferir perfil DEV via STS, autenticação e permissão IAM. Iniciar Cockpit com as variáveis acima. Permitir microfone em http://127.0.0.1:8090; gravar/parar, revisar texto e enviar manualmente. Validar cancelamento, falha de microfone, conta divergente, perda de rede e credencial expirada. Executar testes Go 1.26+, Node e gates do repositório. Referências: https://docs.aws.amazon.com/transcribe/latest/dg/streaming-setting-up.html e https://docs.aws.amazon.com/general/latest/gr/transcribe.html .
+
+## Experiência e limites
+
+O microfone substitui o reconhecimento de voz do navegador apenas no Copy. Gravação explícita, prévia parcial, finalização ou descarte; no fim o texto confirmado é anexado ao rascunho e o usuário decide enviar. Trocar de sessão, recolher painel ou sair da página cancela a captura. AudioWorklet coleta PCM mono a 16 kHz em frames de 100 ms. A interface evita envio durante o ditado e encerra as tracks no cancelamento/finalização. Sem armazenamento de gravações pelo Cockpit e sem log de URL assinada. Testes de protocolo, ciclo de vida simulado e falhas de conta foram incluídos. O teste ponta a ponta com AWS real e a validação na máquina local continuam necessários; o repositório exige Go 1.26+, que não está disponível neste ambiente de edição remota.

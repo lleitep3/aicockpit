@@ -189,7 +189,8 @@
         if(attempt!==a)return;
         if(!validSession(session))throw new Error("Sessão de transcrição inválida.");
         // Do not include the signed URL in logs, errors or DOM.
-        a.socket=new host.WebSocket(session.url);
+        try { a.socket=new host.WebSocket(session.url); }
+        catch { fail(a,"Não foi possível abrir a conexão segura com o AWS Transcribe.");return; }
         a.socket.binaryType="arraybuffer";
         a.socket.onopen=()=>{
           if(attempt!==a)return;
@@ -228,7 +229,7 @@
         a.socket.onerror=()=>fail(a,"Não foi possível conectar ao AWS Transcribe. Verifique rede, credenciais e permissão IAM.");
         a.socket.onclose=event=>{
           if(attempt!==a)return;
-          if(a.ended && event.code===1000)conclude(a);
+          if(a.ended && (event.code===1000 || event.wasClean))conclude(a);
           else fail(a,"A conexão com a AWS foi encerrada antes de concluir a gravação.");
         };
         timer(a,12000,()=>{if(phase==="connecting")fail(a,"Tempo limite na conexão com o AWS Transcribe.");});
