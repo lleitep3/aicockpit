@@ -26,7 +26,7 @@
     return {project_id:task?.projectID||project||"",task_id:task?.id||""};
   }
   function diagnosticExport(session) {
-    // Deliberate local export: exclude attachment bodies, secrets/credentials,
+    // Deliberate local export: omit structured attachment and credential fields,
     // workspace paths, approval payloads and provider event contents.
     return {
       id:session.id,agent_id:session.agent_id,agent_version:session.agent_version,
@@ -57,7 +57,7 @@
     return append(make("div",undefined,"ops-table"),append(table,head,body));
   }
   function taskTable(tasks){
-    return tasks.length?table(["Tarefa","Status","Responsáveis","Atualização"],tasks.map(t=>[button(t.title||t.id,()=>{data.task={id:t.id,projectID:t.projectID};data.page="task";render();}),labelStatus(t.demand?.status==="waiting_runtime"?t.demand.status:t.status),(t.assignees||[]).join(", ")||"Não atribuída",formatDate(t.updated_at||t.created_at)])):empty("Nenhuma tarefa registrada neste projeto.");
+    return tasks.length?table(["Tarefa","Status","Responsáveis","Atualização"],tasks.map(t=>[button(t.title||t.id,()=>{data.task={id:t.id,projectID:t.projectID};data.page="task";render();}),labelStatus(["waiting_runtime","paused","cancelled"].includes(t.demand?.status)?t.demand.status:t.status),(t.assignees||[]).join(", ")||"Não atribuída",formatDate(t.updated_at||t.created_at)])):empty("Nenhuma tarefa registrada neste projeto.");
   }
   function sessionTable(sessions){
     return sessions.length?table(["Sessão","Estado do último turno","Atualização"],sessions.map(s=>[button(s.title||s.id,()=>openSession(s.id)),labelStatus(s.latest_turn_status),formatDate(s.updated_at)])):empty("Nenhuma sessão vinculada a este projeto.");
@@ -85,7 +85,7 @@
     }else if(data.page==="task"){
       const task=v.tasks.find(t=>t.id===data.task?.id&&t.projectID===data.task?.projectID);
       if(!task)nodes=[button("Voltar às tarefas",()=>page("tasks")),empty("Tarefa não encontrada no estado atual.")];
-      else nodes=[button("← Tarefas",()=>page("tasks")),heading(task.title||task.id,task.projectName+" · "+task.id),panel("Detalhes",facts([["Status",statusLabel(task.status)],["Responsáveis",(task.assignees||[]).join(", ")||"Não atribuída"],["Repositório",task.repository],["Criada",formatDate(task.created_at)],["Atualizada",formatDate(task.updated_at)]]),make("p",task.description||"Sem descrição registrada.")),panel("Workflow, sessões e evidências",...(task.demand?[facts([["Workflow",task.demand.workflow_id+" · v"+task.demand.workflow_version],["Estado do plano",statusLabel(task.demand.status)],["Entregável",task.demand.deliverable],["Critérios",(task.demand.acceptance_criteria||[]).join(" · ")],["Impedimento",task.demand.blocked_reason||"—"]]),table(["Etapa","Agente previsto","Status","Sessões"],(task.demand.stages||[]).map(s=>[s.name,s.agent_id,labelStatus(s.status),String((s.session_ids||[]).length)]))]:[empty("Sem workflow vinculado. Não inferimos vínculos pelo título.")]),button("Consultar Copy",()=>{if(!data.open)toggleAssistant();if(state.conversation&&!state.conversation.assistant_mode){state.conversation=null;renderConversation();}el("message-input").value="Consulte a tarefa "+task.id+" do projeto "+task.projectName+": "+(task.title||"")+". Qual é o próximo direcionamento?";el("message-input").dispatchEvent(new Event("input"));el("message-input").focus();}))];
+      else nodes=[button("← Tarefas",()=>page("tasks")),heading(task.title||task.id,task.projectName+" · "+task.id),panel("Detalhes",facts([["Status",statusLabel(task.status)],["Responsáveis",(task.assignees||[]).join(", ")||"Não atribuída"],["Repositório",task.repository],["Criada",formatDate(task.created_at)],["Atualizada",formatDate(task.updated_at)]]),make("p",task.description||"Sem descrição registrada.")),panel("Workflow, sessões e evidências",...(task.demand?[facts([["Workflow",task.demand.workflow_id+" · v"+task.demand.workflow_version],["Estado do plano",statusLabel(task.demand.status)],["Prioridade",task.demand.priority||"normal"],["Entregável",task.demand.deliverable],["Critérios",(task.demand.acceptance_criteria||[]).join(" · ")],["Impedimento",task.demand.blocked_reason||"—"]]),table(["Etapa","Agente previsto","Status","Sessões"],(task.demand.stages||[]).map(s=>[s.name,s.agent_id,labelStatus(s.status),String((s.session_ids||[]).length)]))]:[empty("Sem workflow vinculado. Não inferimos vínculos pelo título.")]),button("Consultar Copy",()=>{if(!data.open)toggleAssistant();if(state.conversation&&!state.conversation.assistant_mode){state.conversation=null;renderConversation();}el("message-input").value="Consulte a tarefa "+task.id+" do projeto "+task.projectName+": "+(task.title||"")+". Qual é o próximo direcionamento?";el("message-input").dispatchEvent(new Event("input"));el("message-input").focus();}))];
     }else if(data.page==="sessions"){
       nodes=[heading("Sessões","Histórico das execuções e da supervisão."),panel("Sessões de execução",sessionTable(v.sessions)),panel("Histórico do Copy — todos os projetos",sessionTable(copySessions(data.conversations)))];
     }else if(data.page==="session"){

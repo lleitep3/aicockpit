@@ -34,6 +34,8 @@ type Task struct {
 
 // DemandPlan is part of the canonical board task. A planned stage is not a run.
 type DemandPlan struct {
+	Priority string `yaml:"priority,omitempty" json:"priority,omitempty"`
+	Changes []DemandChange `yaml:"changes,omitempty" json:"changes,omitempty"`
 	WorkflowID           string        `yaml:"workflow_id" json:"workflow_id"`
 	WorkflowVersion      int           `yaml:"workflow_version" json:"workflow_version"`
 	Objective            string        `yaml:"objective" json:"objective"`
@@ -45,6 +47,17 @@ type DemandPlan struct {
 	SourceTurnID         string        `yaml:"source_turn_id" json:"source_turn_id"`
 	StartRequestedAt     *time.Time    `yaml:"start_requested_at,omitempty" json:"start_requested_at,omitempty"`
 	BlockedReason        string        `yaml:"blocked_reason,omitempty" json:"blocked_reason,omitempty"`
+}
+
+// DemandChange is an audit record of a reversible pre-execution edit.
+type DemandChange struct {
+	Operation string `yaml:"operation" json:"operation"`
+	ConversationID string `yaml:"conversation_id" json:"conversation_id"`
+	TurnID string `yaml:"turn_id" json:"turn_id"`
+	At time.Time `yaml:"at" json:"at"`
+	PreviousStatus string `yaml:"previous_status,omitempty" json:"previous_status,omitempty"`
+	PreviousWorkflowID string `yaml:"previous_workflow_id,omitempty" json:"previous_workflow_id,omitempty"`
+	PreviousWorkflowVersion int `yaml:"previous_workflow_version,omitempty" json:"previous_workflow_version,omitempty"`
 }
 
 type DemandStage struct {

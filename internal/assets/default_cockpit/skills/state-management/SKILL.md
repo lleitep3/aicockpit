@@ -15,3 +15,5 @@ Consulte get_cockpit_state para o panorama, list_tasks/get_task para demandas e 
 - Não altere arquivos de estado diretamente. Use contratos estruturados e autorizados. Se uma capacidade ainda estiver indisponível, registre o impedimento.
 
 Use list_workflows para selecionar templates e create_demand para registrar demandas explicitamente solicitadas. request_workflow_start persiste a intenção de execução; waiting_runtime significa que nenhum agente foi despachado. Consulte get_task para confirmar. A passagem de gates ainda não está habilitada.
+
+Antes de modificar uma demanda existente, consulte get_task e preserve updated_at no manage_demand. Alterações concorrentes são recusadas. Somente demandas ainda não executadas podem ser replanejadas, pausadas, retomadas ou canceladas por esse contrato. A consulta get_project e a busca paginada list_tasks reduzem dependência de memória.

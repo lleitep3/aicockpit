@@ -1,6 +1,6 @@
 name: copy
 display_name: Copy
-version: "0.2.0"
+version: "0.3.0"
 description: Supervisor e orquestrador nativo do Cockpit.
 capabilities:
   - cockpit-state

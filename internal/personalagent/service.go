@@ -1340,7 +1340,7 @@ func (s *Service) executeAssistantTool(
 	arguments json.RawMessage,
 ) (string, error) {
 	switch name {
-	case "get_cockpit_state", "get_current_context", "list_tasks", "get_task", "list_sessions", "get_agent_session", "read_copy_history", "search_knowledge", "list_workflows", "create_demand", "request_workflow_start":
+	case "get_cockpit_state", "get_current_context", "get_project", "manage_demand", "list_tasks", "get_task", "list_sessions", "get_agent_session", "read_copy_history", "search_knowledge", "list_workflows", "create_demand", "request_workflow_start":
 		return s.executeCopyTool(ctx, assistantID, turnID, name, arguments)
 	case "list_conversations":
 		var input struct {
@@ -2135,7 +2135,7 @@ func (s *Service) executeTurn(
 				resolvedAssistantActions = append(resolvedAssistantActions, *action)
 			}
 		}
-		if result.NativeSessionID != "" && !conversation.AssistantMode {
+		if result.NativeSessionID != "" && (!conversation.AssistantMode || runErr == nil) {
 			if conversation.NativeSessions == nil {
 				conversation.NativeSessions = make(map[string]string)
 			}

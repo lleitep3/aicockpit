@@ -1366,6 +1366,8 @@ function assistantToolLabel(tool) {
     list_workflows: "Consultando workflows",
     create_demand: "Registrando demanda",
     request_workflow_start: "Solicitando execução",
+    get_project: "Consultando projeto",
+    manage_demand: "Atualizando demanda",
     get_current_context: "Consultando contexto selecionado",
     get_cockpit_state: "Consultando estado do Cockpit",
     list_tasks: "Consultando demandas",
