@@ -63,6 +63,7 @@ type activeTurn struct {
 	cancel           context.CancelFunc
 	approval         map[string]chan string
 	assistantActions map[string]chan string
+	copyUI *pendingCopyUI
 }
 
 func NewService(store *Store, providers *ProviderRegistry, workspace string) (*Service, error) {
@@ -1278,9 +1279,14 @@ func (s *Service) runAssistantTool(
 		"activity_id": activityID, "tool": name,
 	})
 	result, err := s.executeAssistantTool(ctx, assistantID, turnID, name, arguments)
+	var uiReceipt *CopyUIReceipt
+	if err==nil {
+		result,uiReceipt=s.confirmCopyMutation(ctx,assistantID,turnID,name,arguments,result)
+		if name=="show_operations_view"{var receipt CopyUIReceipt;if json.Unmarshal([]byte(result),&receipt)==nil{uiReceipt=&receipt}}
+	}
 	status := "completed"
 	event := AssistantAuditEvent{
-		TurnID: turnID, Tool: name, Status: status,
+		TurnID: turnID, Tool: name, Status: status, UIReceipt:uiReceipt,
 		DurationMS: time.Since(startedAt).Milliseconds(), OccurredAt: time.Now().UTC(),
 	}
 	var input struct {
@@ -1340,7 +1346,7 @@ func (s *Service) executeAssistantTool(
 	arguments json.RawMessage,
 ) (string, error) {
 	switch name {
-	case "get_cockpit_state", "get_current_context", "get_project", "manage_demand", "list_tasks", "get_task", "list_sessions", "get_agent_session", "read_copy_history", "search_knowledge", "list_workflows", "create_demand", "request_workflow_start":
+	case "show_operations_view", "get_cockpit_state", "get_current_context", "get_project", "manage_demand", "list_tasks", "get_task", "list_sessions", "get_agent_session", "read_copy_history", "search_knowledge", "list_workflows", "create_demand", "request_workflow_start":
 		return s.executeCopyTool(ctx, assistantID, turnID, name, arguments)
 	case "list_conversations":
 		var input struct {

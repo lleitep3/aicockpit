@@ -72,6 +72,7 @@ func copyToolSpecs() []map[string]any {
 	str := func(max int) map[string]any { return map[string]any{"type": "string", "maxLength": max} }
 	limit := map[string]any{"type": "integer", "minimum": 1, "maximum": 50}
 	return []map[string]any{
+		copyTool("show_operations_view","Navigate the active browser to an allowed Cockpit view, reload canonical state and wait for a DOM receipt. Supply existing IDs; never claim visible unless verified=true. This does not execute or approve anything.",map[string]any{"view":map[string]any{"type":"string","enum":[]string{"overview","tasks","task","sessions","session","workflows","agents","knowledge","workspaces"}},"project_id":str(80),"task_id":str(160),"session_id":str(128)},"view"),
 		copyTool("get_project", "Read project metadata, registered workspaces, repositories and KB references. No shell access.", map[string]any{"project_id":str(80)}, "project_id"),
 		copyTool("manage_demand", "Edit a pending demand or attach a workflow to a backlog item; pause, resume, or cancel before execution. Read get_task first and pass its updated_at. For configure send complete objective, deliverable, criteria, priority and workflow.", map[string]any{"project_id":str(80),"task_id":str(160),"expected_updated_at":str(64),"operation":map[string]any{"type":"string","enum":[]string{"configure","pause","resume","cancel"}},"title":str(120),"objective":str(4000),"deliverable":str(4000),"acceptance_criteria":map[string]any{"type":"array","minItems":1,"maxItems":12,"items":str(1000)},"workflow_id":str(80),"priority":map[string]any{"type":"string","enum":[]string{"low","normal","high","urgent"}}}, "project_id","task_id","expected_updated_at","operation"),
 		copyTool("get_current_context", "Read validated project/task selection for the current Copy turn and native capabilities.", map[string]any{}),
@@ -119,6 +120,8 @@ func (s *Service) executeCopyTool(ctx context.Context, assistantID, turnID, name
 		return "", err
 	}
 	switch name {
+	case "show_operations_view":
+		return s.showCopyOperationsView(ctx,assistantID,turnID,arguments)
 	case "list_workflows", "create_demand", "request_workflow_start":
 		return s.executeDemandTool(assistantID, turnID, name, arguments)
 	case "manage_demand":

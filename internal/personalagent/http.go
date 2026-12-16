@@ -217,6 +217,12 @@ func (h *HTTPHandler) assistant(w http.ResponseWriter, r *http.Request, parts []
 		writeJSON(w, http.StatusAccepted, map[string]string{"turn_id": turnID})
 		return
 	}
+	if len(parts)==5 && parts[2]=="turns" && parts[4]=="ui-receipt" && r.Method==http.MethodPost {
+		var receipt CopyUIReceipt
+		if !decodeBody(w,r,&receipt){return}
+		if err:=h.service.AcknowledgeCopyView(sessionID,parts[3],receipt);err!=nil{writeError(w,http.StatusConflict,"ui_receipt_rejected",err.Error());return}
+		writeJSON(w,http.StatusAccepted,map[string]string{"status":"received"});return
+	}
 	if len(parts) == 5 && parts[2] == "turns" && parts[4] == "events" && r.Method == http.MethodGet {
 		h.streamTurn(w, r, sessionID, parts[3])
 		return

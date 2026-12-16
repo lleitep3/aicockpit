@@ -239,6 +239,7 @@ type AssistantAction struct {
 }
 
 type AssistantAuditEvent struct {
+	UIReceipt *CopyUIReceipt `json:"ui_receipt,omitempty"`
 	TurnID            string    `json:"turn_id"`
 	Tool              string    `json:"tool"`
 	ConversationID    string    `json:"conversation_id,omitempty"`

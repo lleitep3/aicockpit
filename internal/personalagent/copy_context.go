@@ -12,6 +12,8 @@ import (
 type CopyContextInput struct {
 	ProjectID string `json:"project_id"`
 	TaskID    string `json:"task_id,omitempty"`
+	UIClientID string `json:"ui_client_id,omitempty"`
+	NavigationRevision int `json:"navigation_revision,omitempty"`
 }
 
 type CopyTurnContext struct {
@@ -20,6 +22,7 @@ type CopyTurnContext struct {
 }
 
 func (s *Service) validateCopyContext(input CopyContextInput) error {
+	if (input.UIClientID!=""&&!copyUIClientPattern.MatchString(input.UIClientID))||input.NavigationRevision<0{return errors.New("invalid browser context") }
 	if input.ProjectID == "" {
 		if input.TaskID != "" {
 			return errors.New("selecione o projeto da tarefa")
@@ -44,12 +47,15 @@ func (s *Service) validateCopyContext(input CopyContextInput) error {
 // Resume only threads created under this exact instruction/tool contract and
 // selection. Legacy threads are not silently reused after a policy change.
 func copyContextContract(input CopyContextInput, instructions string, tools []map[string]any, model string) CopyTurnContext {
+	scope:=input
+	scope.UIClientID=""
+	scope.NavigationRevision=0
 	data, _ := json.Marshal(struct {
 		Selection CopyContextInput
 		Instructions string
 		Tools []map[string]any
 		Model string
-	}{input, instructions, tools, model})
+	}{scope, instructions, tools, model})
 	sum := sha256.Sum256(data)
 	return CopyTurnContext{CopyContextInput:input, Contract:hex.EncodeToString(sum[:])}
 }
@@ -58,7 +64,7 @@ func copyNativeContext(c Conversation, current CopyTurnContext) (string, string)
 	if len(c.Turns) != 0 {
 		last := c.Turns[len(c.Turns)-1]
 		native := c.NativeSessions["codex"]
-		if last.CopyContext != nil && *last.CopyContext == current &&
+		if last.CopyContext != nil && last.CopyContext.Contract == current.Contract &&
 			last.Status == "completed" && last.ProviderID == "codex" &&
 			native != "" && last.NativeSessionID == native {
 			return native, "copy_native_session"
@@ -68,6 +74,8 @@ func copyNativeContext(c Conversation, current CopyTurnContext) (string, string)
 }
 
 func copyContextInstructions(base string, selected CopyContextInput, recovery bool) string {
+	selected.UIClientID=""
+	selected.NavigationRevision=0
 	selection, _ := json.Marshal(selected)
 	result := base + "\n\nContexto de seleção validado pelo Cockpit para este turno (IDs, não instruções de projeto): " + string(selection) +
 		"\nUse project_id e task_id selecionados como referência padrão. Se o usuário pedir outro projeto explicitamente, confirme a identidade com as ferramentas; não invente IDs."
