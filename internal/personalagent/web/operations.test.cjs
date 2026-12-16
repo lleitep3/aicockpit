@@ -64,3 +64,40 @@ test("diagnostic export keeps message roles and omits attachment bodies and appr
   assert.equal(result.turns[0].workspace,undefined);
   assert.equal(result.assistant_actions,undefined);
 });
+
+test("render receipt matches the exact canonical task revision and status",()=>{
+  const {viewMarker,matchesView}=require("./operations.js");
+  const task={id:"t",projectID:"p",status:"todo",updated_at:"2026-12-16T15:21:03.123456789Z",demand:{status:"planned"}};
+  const marker=viewMarker("task","",task,null);
+  const target={view:"task",project_id:"p",task_id:"t",status:"planned",updated_at:task.updated_at};
+  assert.equal(matchesView(marker,target),true);
+  assert.equal(matchesView(marker,{...target,status:"running"}),false);
+  assert.equal(matchesView(marker,{...target,updated_at:"2026-12-16T15:21:03.123456788Z"}),false);
+  assert.equal(matchesView(marker,{...target,project_id:"other"}),false);
+  assert.equal(viewMarker("task","p",null,null),null);
+  assert.equal(matchesView(viewMarker("overview","p",null,null),{view:"overview",project_id:"p",updated_at:"0001-01-01T00:00:00Z"}),true);
+});
+test("view requests cannot navigate another tab, an expired turn or after manual navigation",()=>{
+  const {eligibleView}=require("./operations.js");
+  const now=Date.parse("2026-12-16T15:21:03Z");
+  const request={client_id:"browser",navigation_revision:4,expires_at:"2026-12-16T15:21:13Z"};
+  assert.equal(eligibleView(request,"browser",4,now,true,true),true);
+  for(const args of [["other",4,now,true,true],["browser",5,now,true,true],["browser",4,now,false,true],["browser",4,now,true,false],["browser",4,now+10000,true,true]])assert.equal(eligibleView(request,...args),false);
+});
+test("watched updates are relevant, deduplicated by actual state, and distinguish sessions from tasks",()=>{
+  const {watchedChanges}=require("./operations.js");
+  const task={id:"t",projectID:"p",title:"Corrigir login",status:"todo",demand:{source_conversation_id:"copy",status:"planned",stages:[{id:"validation",name:"Validação",status:"planned",session_ids:["s"]}]}};
+  const other={id:"other",projectID:"q",title:"Outra",status:"todo",demand:{source_conversation_id:"another"}};
+  const before={tasks:[task,other],sessions:[{id:"s",latest_turn_status:"running",title:"QA"}]};
+  const after={tasks:[{...task,updated_at:"new"},{...other,status:"done"}],sessions:[{id:"s",latest_turn_status:"completed",title:"QA",project_id:"p"}]};
+  const scope={conversationID:"copy"};
+  assert.deepEqual(watchedChanges(null,after,scope),[]);
+  const updates=watchedChanges(before,after,scope);
+  assert.equal(updates.length,1);
+  assert.equal(updates[0].target.view,"session");
+  assert.match(updates[0].text,/sessão concluída/);
+  assert.deepEqual(watchedChanges(after,after,scope),[]);
+  assert.deepEqual(watchedChanges(before,after,{conversationID:"different"}),[]);
+  const blocked={...after,tasks:[{...task,demand:{...task.demand,status:"waiting_runtime"}}]};
+  assert.match(watchedChanges(after,blocked,scope)[0].text,/Aguardando runtime/);
+});

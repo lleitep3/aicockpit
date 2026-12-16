@@ -118,3 +118,12 @@
 .ops-mode .main-panel #voice-input,.copy-chat .main-panel #voice-input { width:34px; height:34px; }
 #voice-cancel { font-size:11px; }
 .voice-status.hidden,.voice-preview.hidden,#voice-cancel.hidden { display:none !important; }
+
+/* Meaningful state changes, not provider logs or synthetic chat messages. */
+.ops-copy-notice { display:none; }
+.ops-mode .ops-copy-notice:not([hidden]) { display:flex; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid var(--ops-border); background:#18263a; font-size:12px; line-height:1.45; }
+.ops-copy-notice>div { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+.ops-copy-notice strong { color:#a9c7ef; font-size:11px; }
+.ops-copy-notice span { overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+.ops-copy-notice button { border:1px solid var(--ops-border); border-radius:6px; background:transparent; color:#dbe6f7; font-size:12px; padding:5px 7px; cursor:pointer; }
+.ops-mode .ops-copy-notice[hidden] { display:none !important; }

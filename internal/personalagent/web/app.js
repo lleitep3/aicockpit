@@ -1024,6 +1024,7 @@ function isCopyChat() {
 function renderConversation() {
   const copyChat = isCopyChat();
   document.body.classList.toggle("copy-chat", copyChat);
+  window.CockpitOperations?.renderNotice();
   updateAttachmentControls();
   const welcome = byId("welcome");
   const list = byId("message-list");
@@ -1333,8 +1334,12 @@ function handleSSE(raw, turnId) {
   if (eventType === "status") updateTurnStatus(turnId, data.status || "");
   if (eventType === "approval_required") showApproval(turnId, data);
   if (eventType === "approval_resolved") resolveApproval(turnId, data);
+  if (eventType === "copy_ui_request") void window.CockpitOperations?.handleViewRequest(state.activeTurnConversationID,turnId,data.request);
   if (eventType === "assistant_tool_started") showAssistantToolActivity(turnId, data);
-  if (eventType === "assistant_tool_completed") completeAssistantToolActivity(data);
+  if (eventType === "assistant_tool_completed") {
+    completeAssistantToolActivity(data);
+    if(data.status==="completed"&&["create_demand","manage_demand","request_workflow_start","propose_send_message"].includes(data.tool))void window.CockpitOperations?.refresh({fresh:true});
+  }
   if (eventType === "assistant_action_required") showAssistantAction(turnId, data);
   if (eventType === "assistant_action_decided" || eventType === "assistant_action_resolved") {
     resolveAssistantAction(data.action_id, data.status || data.decision);
@@ -1368,6 +1373,7 @@ function assistantToolLabel(tool) {
     request_workflow_start: "Solicitando execução",
     get_project: "Consultando projeto",
     manage_demand: "Atualizando demanda",
+    show_operations_view: "Atualizando interface",
     get_current_context: "Consultando contexto selecionado",
     get_cockpit_state: "Consultando estado do Cockpit",
     list_tasks: "Consultando demandas",
@@ -1611,6 +1617,7 @@ async function refreshAfterTurn(conversationID) {
   }
   setActiveTurn(null, conversationID);
   await loadConversations();
+  void window.CockpitOperations?.refresh({fresh:true});
 }
 
 async function cancelTurn() {
