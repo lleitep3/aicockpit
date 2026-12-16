@@ -52,6 +52,7 @@ type Service struct {
 	providers *ProviderRegistry
 	workspace string
 	mu        sync.Mutex
+	copySessionMu sync.Mutex
 	wg        sync.WaitGroup
 	locks     map[string]*sync.Mutex
 	active    map[string]*activeTurn
@@ -63,6 +64,7 @@ type activeTurn struct {
 	cancel           context.CancelFunc
 	approval         map[string]chan string
 	assistantActions map[string]chan string
+	copyUI *pendingCopyUI
 }
 
 func NewService(store *Store, providers *ProviderRegistry, workspace string) (*Service, error) {
@@ -278,6 +280,10 @@ func (s *Service) AssistantProviders() []Provider {
 }
 
 func (s *Service) CreateAssistantSession(ctx context.Context, modelID, reasoningEffort string) (Conversation, error) {
+	profile, err := loadCopyProfile()
+	if err != nil {
+		return Conversation{}, err
+	}
 	if len(s.AssistantProviders()) == 0 {
 		return Conversation{}, errors.New("no installed provider supports structured Cockpit tools")
 	}
@@ -286,6 +292,15 @@ func (s *Service) CreateAssistantSession(ctx context.Context, modelID, reasoning
 		return Conversation{}, fmt.Errorf("load assistant model catalog: %w", err)
 	}
 	model, err := findModel(catalog, modelID)
+	if err != nil && modelID == "" {
+		// Use a selectable Codex model if the provider did not mark a default.
+		for _, candidate := range catalog.Models {
+			if candidate.Selectable {
+				model, err = candidate, nil
+				break
+			}
+		}
+	}
 	if err != nil {
 		return Conversation{}, err
 	}
@@ -297,7 +312,9 @@ func (s *Service) CreateAssistantSession(ctx context.Context, modelID, reasoning
 		return Conversation{}, err
 	}
 	conversation.AssistantMode = true
-	conversation.Title = "Assistente Cockpit"
+	conversation.AgentID = profile.ID
+	conversation.AgentVersion = profile.Version
+	conversation.Title = profile.DisplayName
 	if err := s.store.Save(conversation); err != nil {
 		return Conversation{}, fmt.Errorf("persist assistant session: %w", err)
 	}
@@ -997,6 +1014,7 @@ func (s *Service) startTurn(
 	conversationID, content string,
 	attachments []Attachment,
 	approvedAction *AssistantAction,
+	copySelection ...*CopyContextInput,
 ) (string, error) {
 	content = strings.TrimSpace(content)
 	if content == "" && len(attachments) == 0 {
@@ -1023,8 +1041,27 @@ func (s *Service) startTurn(
 		return "", err
 	}
 	var project *Project
+	var developerInstructions string
+	var copyContext *CopyTurnContext
+	var copyTools []map[string]any
+	var selected CopyContextInput
 	sandbox := "workspace-write"
+	if len(copySelection)>0 && copySelection[0]!=nil {
+		if !conversation.AssistantMode { return "", errors.New("contexto Copy requer sessão de assistente") }
+		selected = *copySelection[0]
+		if err := s.validateCopyContext(selected); err != nil { return "", err }
+	}
 	if conversation.AssistantMode {
+		profile, profileErr := loadCopyProfile()
+		if profileErr != nil {
+			return "", profileErr
+		}
+		developerInstructions, err = copyDeveloperInstructions()
+		if err != nil {
+			return "", err
+		}
+		conversation.AgentID = profile.ID
+		conversation.AgentVersion = profile.Version
 		conversation.Workspace, err = s.assistantWorkspace()
 		if err != nil {
 			return "", err
@@ -1037,6 +1074,9 @@ func (s *Service) startTurn(
 		}
 	}
 	if _, err := os.Stat(conversation.Workspace); err != nil {
+		if conversation.AssistantMode {
+			return "", fmt.Errorf("Copy workspace unavailable: %w", err)
+		}
 		conversation.Workspace = s.workspace
 	}
 	prompt = composeProjectContextPrompt(project, prompt)
@@ -1049,9 +1089,6 @@ func (s *Service) startTurn(
 	}
 	if err != nil {
 		return "", err
-	}
-	if conversation.AssistantMode {
-		conversation.NativeSessions = make(map[string]string)
 	}
 	if approvedAction != nil && conversation.Selection != approvedAction.DestinationConfig {
 		return "", errors.New("destination selection changed after approval")
@@ -1079,14 +1116,33 @@ func (s *Service) startTurn(
 		return "", err
 	}
 	now := time.Now().UTC()
-	nativeSessionID, transferMode, contextMessageIDs, prompt, err := prepareProviderContext(
-		conversation, selection.ProviderID, prompt,
-	)
-	if err != nil {
-		return "", err
+	var nativeSessionID, transferMode string
+	var contextMessageIDs []string
+	if conversation.AssistantMode {
+		copyTools = append(assistantToolSpecs(), copyToolSpecs()...)
+		current := copyContextContract(selected, developerInstructions, copyTools, selection.ModelID)
+		copyContext = &current
+		nativeSessionID, transferMode = copyNativeContext(conversation,current)
+		if nativeSessionID=="" && conversation.CopyThreadPending {
+			return "",errors.New("A criação anterior da conversa Codex ficou sem confirmação. Recupere a sessão existente ou solicite explicitamente uma nova; o Copy não criará outra automaticamente.")
+		}
+		developerInstructions = copyContextInstructions(developerInstructions,selected,nativeSessionID=="" && len(conversation.Messages)>0)
+		for _, message := range conversation.Messages {
+			contextMessageIDs = append(contextMessageIDs,message.ID)
+		}
+	} else {
+		nativeSessionID, transferMode, contextMessageIDs, prompt, err = prepareProviderContext(conversation, selection.ProviderID, prompt)
+		if err != nil {
+			return "", err
+		}
+	}
+	userMessage := Message{ID: userMessageID, TurnID: turnID, Role: "user", Content: content, Attachments: attachments, CreatedAt: now}
+	if approvedAction != nil {
+		userMessage.Origin = "copy-delegation"
+		userMessage.SourceActionID = approvedAction.ID
 	}
 	conversation.Messages = append(conversation.Messages,
-		Message{ID: userMessageID, TurnID: turnID, Role: "user", Content: content, Attachments: attachments, CreatedAt: now},
+		userMessage,
 		Message{ID: assistantMessageID, TurnID: turnID, Role: "assistant", Content: "", CreatedAt: now},
 	)
 	if len(conversation.Turns) == 0 && !conversation.AssistantMode {
@@ -1097,6 +1153,9 @@ func (s *Service) startTurn(
 		conversation.Title = truncateTitle(title)
 	}
 	conversation.Turns = append(conversation.Turns, Turn{
+		CopyContext: copyContext,
+		AgentID: conversation.AgentID,
+		AgentVersion: conversation.AgentVersion,
 		ID:                      turnID,
 		UserMessageID:           userMessageID,
 		AssistantMessageID:      assistantMessageID,
@@ -1149,7 +1208,10 @@ func (s *Service) startTurn(
 		},
 	}
 	if conversation.AssistantMode {
-		request.Tools = assistantToolSpecs()
+		request.DeveloperInstructions = developerInstructions
+		request.Tools = copyTools
+		request.OnNativeThreadStarting = func() error { return s.markCopyThreadStarting(conversationID,turnID) }
+		request.OnNativeSession = func(nativeID string) error { return s.persistCopyNativeSession(conversationID,turnID,nativeID) }
 		request.OnToolCall = func(toolCtx context.Context, name string, arguments json.RawMessage) (string, error) {
 			return s.runAssistantTool(toolCtx, conversationID, turnID, name, arguments)
 		}
@@ -1223,9 +1285,14 @@ func (s *Service) runAssistantTool(
 		"activity_id": activityID, "tool": name,
 	})
 	result, err := s.executeAssistantTool(ctx, assistantID, turnID, name, arguments)
+	var uiReceipt *CopyUIReceipt
+	if err==nil {
+		result,uiReceipt=s.confirmCopyMutation(ctx,assistantID,turnID,name,arguments,result)
+		if name=="show_operations_view"{var receipt CopyUIReceipt;if json.Unmarshal([]byte(result),&receipt)==nil{uiReceipt=&receipt}}
+	}
 	status := "completed"
 	event := AssistantAuditEvent{
-		TurnID: turnID, Tool: name, Status: status,
+		TurnID: turnID, Tool: name, Status: status, UIReceipt:uiReceipt,
 		DurationMS: time.Since(startedAt).Milliseconds(), OccurredAt: time.Now().UTC(),
 	}
 	var input struct {
@@ -1285,6 +1352,8 @@ func (s *Service) executeAssistantTool(
 	arguments json.RawMessage,
 ) (string, error) {
 	switch name {
+	case "show_operations_view", "get_cockpit_state", "get_current_context", "get_project", "manage_demand", "list_tasks", "get_task", "list_sessions", "get_agent_session", "read_copy_history", "search_knowledge", "list_workflows", "create_demand", "request_workflow_start":
+		return s.executeCopyTool(ctx, assistantID, turnID, name, arguments)
 	case "list_conversations":
 		var input struct {
 			Query string `json:"query"`
@@ -2042,6 +2111,7 @@ func (s *Service) executeTurn(
 			turn.NativeTurnID = result.NativeTurnID
 			turn.CLIVersion = result.CLIVersion
 			turn.Events = result.Events
+			turn.ContextUsage = result.ContextUsage
 			switch {
 			case errors.Is(runErr, context.Canceled):
 				turn.Status = "cancelled"
@@ -2078,13 +2148,14 @@ func (s *Service) executeTurn(
 				resolvedAssistantActions = append(resolvedAssistantActions, *action)
 			}
 		}
-		if result.NativeSessionID != "" && !conversation.AssistantMode {
+		if result.NativeSessionID != "" && (!conversation.AssistantMode || conversation.NativeSessions["codex"]=="" || conversation.NativeSessions["codex"]==result.NativeSessionID) {
 			if conversation.NativeSessions == nil {
 				conversation.NativeSessions = make(map[string]string)
 			}
 			for _, turn := range conversation.Turns {
 				if turn.ID == turnID {
 					conversation.NativeSessions[turn.ProviderID] = result.NativeSessionID
+					if conversation.AssistantMode { conversation.CopyThreadPending=false }
 					break
 				}
 			}

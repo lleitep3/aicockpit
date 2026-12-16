@@ -1,0 +1,35 @@
+workflows:
+  - id: feature
+    name: Nova funcionalidade
+    version: 1
+    stages:
+      - {id: inception, name: Inception, agent_id: architect, deliverable: "Requisitos e plano"}
+      - {id: implementation, name: Implementação, agent_id: fullstack-engineer, deliverable: "Mudanças e testes"}
+      - {id: validation, name: Validação, agent_id: qa-reviewer, deliverable: "Evidências de testes e revisão"}
+      - {id: delivery, name: Entrega, agent_id: devops, deliverable: "Entrega autorizada"}
+  - id: bugfix
+    name: Correção de bug
+    version: 1
+    stages:
+      - {id: diagnosis, name: Diagnóstico, agent_id: architect, deliverable: "Causa, reprodução, baseline e plano de observação"}
+      - {id: correction, name: Correção, agent_id: fullstack-engineer, deliverable: "Correção e testes"}
+      - {id: validation, name: Validação, agent_id: qa-reviewer, deliverable: "Evidências de regressão"}
+      - {id: delivery, name: Entrega, agent_id: devops, deliverable: "Release autorizado e smoke test"}
+      - {id: monitoring, name: Monitoramento pós-entrega, agent_id: sre-observability, deliverable: "Telemetria com janela, cobertura e critérios de sucesso"}
+      - {id: closure, name: Encerramento e aprendizado, agent_id: qa-reviewer, deliverable: "Evidências finais e aprendizado"}
+  - id: code-review
+    name: Code review
+    version: 1
+    stages:
+      - {id: context, name: Contexto, agent_id: architect, deliverable: "Escopo e critérios"}
+      - {id: review, name: Revisão, agent_id: qa-reviewer, deliverable: "Achados verificáveis"}
+      - {id: tests, name: Testes, agent_id: qa-reviewer, deliverable: "Resultados dos testes"}
+      - {id: report, name: Parecer, agent_id: qa-reviewer, deliverable: "Parecer e bloqueios"}
+  - id: deploy-dev
+    name: Deploy DEV
+    version: 1
+    stages:
+      - {id: preflight, name: Preflight, agent_id: devops, deliverable: "Pré-condições e autorização"}
+      - {id: build, name: Build, agent_id: devops, deliverable: "Artefato identificado"}
+      - {id: deploy, name: Deploy, agent_id: devops, deliverable: "Publicação DEV"}
+      - {id: smoke, name: Smoke test, agent_id: qa-reviewer, deliverable: "Verificação pós-deploy"}

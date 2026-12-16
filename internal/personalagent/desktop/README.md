@@ -57,3 +57,5 @@ conversation history and routing configuration stay under
 already be installed on the machine. The local service chooses an available
 loopback port automatically; set `COCKPIT_AGENT_PORT` only when a fixed port is
 required.
+
+The native CLI now opens the browser by default on port 8090 (or opens the existing healthy Cockpit on that port). Use `cockpit agent --no-open` for a headless server. Desktop launch uses `cockpit agent --desktop --source /path/to/checkout`, with npm dependencies installed; it builds the backend using the selected checkout and prevents a duplicate browser window. The preview supervisor is a separate opt-in browser mode.

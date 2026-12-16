@@ -81,7 +81,22 @@ func (m *Manager) SaveProject(proj *Project) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(proj.Path, []byte(content), 0644)
+	// Use an atomic same-directory replacement. The previous project
+	// remains intact if writing or syncing the new content fails.
+	mode := os.FileMode(0600)
+	if info, statErr := os.Lstat(proj.Path); statErr == nil {
+		if !info.Mode().IsRegular() { return fmt.Errorf("project must be a regular file") }
+		mode = info.Mode().Perm()
+	} else if !os.IsNotExist(statErr) { return statErr }
+	tmp, err := os.CreateTemp(filepath.Dir(proj.Path), ".project-*.tmp")
+	if err != nil { return fmt.Errorf("create project temp: %w",err) }
+	defer os.Remove(tmp.Name())
+	defer tmp.Close()
+	if err := tmp.Chmod(mode); err != nil { return err }
+	if _,err := tmp.WriteString(content); err != nil { return fmt.Errorf("write project: %w",err) }
+	if err := tmp.Sync(); err != nil { return fmt.Errorf("sync project: %w",err) }
+	if err := tmp.Close(); err != nil { return fmt.Errorf("close project: %w",err) }
+	return os.Rename(tmp.Name(),proj.Path)
 }
 
 // ListProjects returns all projects
