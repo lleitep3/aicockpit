@@ -170,6 +170,8 @@ func (s *Store) ListConversationSummaries() ([]ConversationSummary, error) {
 			return nil, fmt.Errorf("read conversation %s summary: %w", id, err)
 		}
 		var record struct {
+			AgentID string `json:"agent_id"`
+			AgentVersion string `json:"agent_version"`
 			ID                   string    `json:"id"`
 			AssistantMode        bool      `json:"assistant_mode"`
 			Archived             bool      `json:"archived"`
@@ -196,6 +198,8 @@ func (s *Store) ListConversationSummaries() ([]ConversationSummary, error) {
 			parentID = rootID
 		}
 		summary := ConversationSummary{
+			AgentID: record.AgentID,
+			AgentVersion: record.AgentVersion,
 			ID:                   record.ID,
 			AssistantMode:        record.AssistantMode,
 			Archived:             record.Archived,

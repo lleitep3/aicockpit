@@ -278,6 +278,10 @@ func (s *Service) AssistantProviders() []Provider {
 }
 
 func (s *Service) CreateAssistantSession(ctx context.Context, modelID, reasoningEffort string) (Conversation, error) {
+	profile, err := loadCopyProfile()
+	if err != nil {
+		return Conversation{}, err
+	}
 	if len(s.AssistantProviders()) == 0 {
 		return Conversation{}, errors.New("no installed provider supports structured Cockpit tools")
 	}
@@ -297,7 +301,9 @@ func (s *Service) CreateAssistantSession(ctx context.Context, modelID, reasoning
 		return Conversation{}, err
 	}
 	conversation.AssistantMode = true
-	conversation.Title = "Assistente Cockpit"
+	conversation.AgentID = profile.ID
+	conversation.AgentVersion = profile.Version
+	conversation.Title = profile.DisplayName
 	if err := s.store.Save(conversation); err != nil {
 		return Conversation{}, fmt.Errorf("persist assistant session: %w", err)
 	}
@@ -1023,8 +1029,19 @@ func (s *Service) startTurn(
 		return "", err
 	}
 	var project *Project
+	var developerInstructions string
 	sandbox := "workspace-write"
 	if conversation.AssistantMode {
+		profile, profileErr := loadCopyProfile()
+		if profileErr != nil {
+			return "", profileErr
+		}
+		developerInstructions, err = copyDeveloperInstructions()
+		if err != nil {
+			return "", err
+		}
+		conversation.AgentID = profile.ID
+		conversation.AgentVersion = profile.Version
 		conversation.Workspace, err = s.assistantWorkspace()
 		if err != nil {
 			return "", err
@@ -1037,6 +1054,9 @@ func (s *Service) startTurn(
 		}
 	}
 	if _, err := os.Stat(conversation.Workspace); err != nil {
+		if conversation.AssistantMode {
+			return "", fmt.Errorf("Copy workspace unavailable: %w", err)
+		}
 		conversation.Workspace = s.workspace
 	}
 	prompt = composeProjectContextPrompt(project, prompt)
@@ -1079,14 +1099,23 @@ func (s *Service) startTurn(
 		return "", err
 	}
 	now := time.Now().UTC()
-	nativeSessionID, transferMode, contextMessageIDs, prompt, err := prepareProviderContext(
-		conversation, selection.ProviderID, prompt,
-	)
-	if err != nil {
-		return "", err
+	var nativeSessionID, transferMode string
+	var contextMessageIDs []string
+	if conversation.AssistantMode {
+		transferMode = "copy_history_tool"
+	} else {
+		nativeSessionID, transferMode, contextMessageIDs, prompt, err = prepareProviderContext(conversation, selection.ProviderID, prompt)
+		if err != nil {
+			return "", err
+		}
+	}
+	userMessage := Message{ID: userMessageID, TurnID: turnID, Role: "user", Content: content, Attachments: attachments, CreatedAt: now}
+	if approvedAction != nil {
+		userMessage.Origin = "copy-delegation"
+		userMessage.SourceActionID = approvedAction.ID
 	}
 	conversation.Messages = append(conversation.Messages,
-		Message{ID: userMessageID, TurnID: turnID, Role: "user", Content: content, Attachments: attachments, CreatedAt: now},
+		userMessage,
 		Message{ID: assistantMessageID, TurnID: turnID, Role: "assistant", Content: "", CreatedAt: now},
 	)
 	if len(conversation.Turns) == 0 && !conversation.AssistantMode {
@@ -1097,6 +1126,8 @@ func (s *Service) startTurn(
 		conversation.Title = truncateTitle(title)
 	}
 	conversation.Turns = append(conversation.Turns, Turn{
+		AgentID: conversation.AgentID,
+		AgentVersion: conversation.AgentVersion,
 		ID:                      turnID,
 		UserMessageID:           userMessageID,
 		AssistantMessageID:      assistantMessageID,
@@ -1149,7 +1180,8 @@ func (s *Service) startTurn(
 		},
 	}
 	if conversation.AssistantMode {
-		request.Tools = assistantToolSpecs()
+		request.DeveloperInstructions = developerInstructions
+		request.Tools = append(assistantToolSpecs(), copyToolSpecs()...)
 		request.OnToolCall = func(toolCtx context.Context, name string, arguments json.RawMessage) (string, error) {
 			return s.runAssistantTool(toolCtx, conversationID, turnID, name, arguments)
 		}
@@ -1285,6 +1317,8 @@ func (s *Service) executeAssistantTool(
 	arguments json.RawMessage,
 ) (string, error) {
 	switch name {
+	case "get_cockpit_state", "list_tasks", "get_task", "list_sessions", "get_agent_session", "read_copy_history", "search_knowledge":
+		return s.executeCopyTool(ctx, assistantID, turnID, name, arguments)
 	case "list_conversations":
 		var input struct {
 			Query string `json:"query"`

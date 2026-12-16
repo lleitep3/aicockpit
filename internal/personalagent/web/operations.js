@@ -26,7 +26,7 @@
   const empty=message=>make("p",message,"ops-empty");
   const formatDate=value=>{const time=Date.parse(value);return Number.isFinite(time)&&time>0?new Date(time).toLocaleString("pt-BR"):"Não informado";};
   const nav=[["overview","Visão geral"],["tasks","Tarefas"],["agents","Agentes"],["workflows","Workflows"],["sessions","Sessões"],["knowledge","Conhecimento"],["workspaces","Workspaces"]];
-  const data={projects:[],conversations:[],providers:[],project:"",page:"overview",task:null,session:null,sessionRequest:0,ready:false,loading:false,open:true};
+  const data={projects:[],conversations:[],providers:[],profile:null,project:"",page:"overview",task:null,session:null,sessionRequest:0,ready:false,loading:false,open:true};
   function current(){return overview(data.projects,data.conversations,data.project);}
   function page(name){data.page=name;data.task=null;data.session=null;data.sessionRequest++;render();}
   function labelStatus(value){return make("span",statusLabel(value),"ops-pill ops-"+statusKey(value));}
@@ -73,7 +73,7 @@
         nodes.push(panel("Chat da sessão",...(s.messages||[]).slice(-40).map(m=>append(make("div",undefined,"ops-turn"),make("strong",m.role),make("p",m.content||""))),make("small","Até 40 mensagens recentes."),button("Abrir conversa completa",()=>openConversation(s.id))));
       }else nodes.push(empty("Carregando ou sessão indisponível."));
     }else if(data.page==="agents"){
-      nodes=[heading("Agentes e providers","Disponibilidade detectada pelo runtime atual; perfis de agentes ainda não provisionados."),panel("Providers locais",...data.providers.map(p=>append(make("div",undefined,"ops-turn"),make("strong",p.name||p.id),make("p",p.supported&&p.detected?"Detectado e suportado":"Indisponível ou não suportado"),make("small",p.status||"Status não informado")))),panel("Perfis previstos",make("p","Arquiteto · Full-stack Engineer · Frontend Engineer · QA / Reviewer · DevOps / SRE"),empty("Catálogo proposto; não executável até a integração do Agent Runtime."))];
+      nodes=[heading("Agentes e providers","Disponibilidade detectada pelo runtime atual; perfis de agentes ainda não provisionados."),panel("Providers locais",...data.providers.map(p=>append(make("div",undefined,"ops-turn"),make("strong",p.name||p.id),make("p",p.supported&&p.detected?"Detectado e suportado":"Indisponível ou não suportado"),make("small",p.status||"Status não informado")))),panel("Agente nativo",make("strong",data.profile?.display_name||"Copy"),make("p",data.profile?.description||"Perfil indisponível"),make("small","Skills: "+(data.profile?.skills||[]).join(" · "))),panel("Perfis previstos",make("p","Arquiteto · Full-stack Engineer · Frontend Engineer · QA / Reviewer · DevOps / SRE"),empty("Catálogo proposto; não executável até a integração do Agent Runtime."))];
     }else if(data.page==="workflows"){
       nodes=[heading("Workflows","Templates de UX propostos, ainda não executáveis."),...workflows.map(w=>panel(w.name,make("p",w.steps.join(" → ")),make("small","Definição de produto · aguardando motor e gates.")))];
     }else if(data.page==="knowledge"){
@@ -92,7 +92,8 @@
     if(!enabled()||data.loading)return;
     data.loading=true;el("ops-refresh").disabled=true;
     try{
-      const [p,s,a]=await Promise.all([api("/projects"),api("/conversations?summary=true"),api("/providers")]);
+      const [p,s,a,profile]=await Promise.all([api("/projects"),api("/conversations?summary=true"),api("/providers"),api("/assistant/profile")]);
+      data.profile=profile;
       data.projects=p.projects||[];data.conversations=s.conversations||[];data.providers=a.providers||[];
       if(data.project&&!data.projects.some(p=>p.id===data.project))data.project="";
       const select=el("ops-project");
@@ -110,7 +111,7 @@
   function enter(){
     if(state.activeTurn&&!state.conversation?.assistant_mode){showToast("Conclua ou cancele o turno ativo antes de abrir as operações.");return;}
     doc.body.classList.add("ops-mode");doc.querySelector(".ops-navigation").hidden=false;doc.querySelector(".ops-content").hidden=false;doc.querySelector(".ops-assistant-head").hidden=false;
-    if(state.conversation&&!state.conversation.assistant_mode){const assistant=state.conversations.find(c=>c.assistant_mode&&!c.archived);if(assistant)openConversation(assistant.id);else{state.conversation=null;renderConversation();updateSelectionControls();}}
+    if(state.conversation&&state.conversation.agent_id!=="copy"){const assistant=state.conversations.find(c=>c.agent_id==="copy"&&!c.archived);if(assistant)openConversation(assistant.id);else{state.conversation=null;renderConversation();updateSelectionControls();void createAssistantSession({focus:false});}}
     refresh();
   }
   function leave(){doc.body.classList.remove("ops-mode");doc.querySelector(".ops-navigation").hidden=true;doc.querySelector(".ops-content").hidden=true;doc.querySelector(".ops-assistant-head").hidden=true;}

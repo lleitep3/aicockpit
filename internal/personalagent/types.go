@@ -125,6 +125,8 @@ type Attachment struct {
 }
 
 type Message struct {
+	Origin string `json:"origin,omitempty"`
+	SourceActionID string `json:"source_action_id,omitempty"`
 	ID          string       `json:"id"`
 	TurnID      string       `json:"turn_id"`
 	Role        string       `json:"role"`
@@ -141,6 +143,8 @@ type ExecutionEvent struct {
 }
 
 type Turn struct {
+	AgentID string `json:"agent_id,omitempty"`
+	AgentVersion string `json:"agent_version,omitempty"`
 	ID                      string           `json:"id"`
 	UserMessageID           string           `json:"user_message_id"`
 	AssistantMessageID      string           `json:"assistant_message_id"`
@@ -179,6 +183,8 @@ type Usage struct {
 }
 
 type Conversation struct {
+	AgentID string `json:"agent_id,omitempty"`
+	AgentVersion string `json:"agent_version,omitempty"`
 	SchemaVersion        int                   `json:"schema_version"`
 	ID                   string                `json:"id"`
 	AssistantMode        bool                  `json:"assistant_mode,omitempty"`
@@ -199,6 +205,8 @@ type Conversation struct {
 }
 
 type ConversationSummary struct {
+	AgentID string `json:"agent_id,omitempty"`
+	AgentVersion string `json:"agent_version,omitempty"`
 	ID                   string    `json:"id"`
 	AssistantMode        bool      `json:"assistant_mode,omitempty"`
 	Archived             bool      `json:"archived,omitempty"`
@@ -254,6 +262,7 @@ type ApprovalRequest struct {
 }
 
 type RunRequest struct {
+	DeveloperInstructions string
 	TurnID          string
 	ProviderID      string
 	ModelID         string

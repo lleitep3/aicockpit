@@ -136,6 +136,15 @@ func (h *HTTPHandler) handleAPI(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *HTTPHandler) assistant(w http.ResponseWriter, r *http.Request, parts []string) {
+	if len(parts) == 1 && parts[0] == "profile" && r.Method == http.MethodGet {
+		profile, err := loadCopyProfile()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "copy_profile_unavailable", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, profile)
+		return
+	}
 	if len(parts) == 1 && parts[0] == "providers" && r.Method == http.MethodGet {
 		writeJSON(w, http.StatusOK, map[string]any{"providers": h.service.AssistantProviders()})
 		return

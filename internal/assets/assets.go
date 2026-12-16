@@ -53,3 +53,8 @@ func RestoreAssets(destinationPath string) error {
 
 	return nil
 }
+
+// ReadDefaultAsset reads an embedded asset using a runtime-controlled relative path.
+func ReadDefaultAsset(relativePath string) ([]byte, error) {
+	return defaultCockpitFS.ReadFile("default_cockpit/" + relativePath)
+}

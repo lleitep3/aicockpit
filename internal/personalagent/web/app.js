@@ -944,7 +944,9 @@ async function createConversation(options = {}) {
   }
 }
 
-async function createAssistantSession() {
+async function createAssistantSession({ focus = true } = {}) {
+  if (state.creatingAssistant || state.activeTurn) return false;
+  state.creatingAssistant = true;
   try {
     const result = await api("/assistant/providers");
     const provider = result.providers.find((item) => item.id === "codex" && item.supported);
@@ -963,9 +965,13 @@ async function createAssistantSession() {
     renderConversation();
     updateSelectionControls();
     updateTopbarProjectState();
-    byId("message-input").focus();
+    if (focus) byId("message-input").focus();
+    return true;
   } catch (error) {
     showToast(error.message);
+    return false;
+  } finally {
+    state.creatingAssistant = false;
   }
 }
 
@@ -1012,7 +1018,11 @@ function renderConversation() {
   updateAttachmentControls();
   const welcome = byId("welcome");
   const list = byId("message-list");
-  if (!state.conversation) {
+  if (!state.conversation || (state.conversation.agent_id === "copy" && !state.conversation.turns.length)) {
+    if (window.CockpitOperations?.enabled()) {
+      welcome.querySelector("h1").textContent = "Olá, eu sou o Copy.";
+      welcome.querySelector("p").textContent = "Consulte o estado do Cockpit, projetos, demandas e sessões. Vou supervisionar o trabalho.";
+    }
     welcome.classList.remove("hidden");
     list.classList.add("hidden");
     list.replaceChildren();
@@ -1027,7 +1037,7 @@ function renderConversation() {
   for (const turn of state.conversation.turns) {
     const userMessage = state.conversation.messages.find((message) => message.id === turn.user_message_id);
     const assistantMessage = state.conversation.messages.find((message) => message.id === turn.assistant_message_id);
-    if (userMessage) list.append(messageBubble("user", userMessage.content, userMessage.attachments));
+    if (userMessage) list.append(messageBubble("user", userMessage.content, userMessage.attachments, userMessage.origin));
     const assistant = messageBubble("assistant", assistantMessage?.content || "");
     assistant.dataset.turnId = turn.id;
     if (turn.status === "running") {
@@ -1060,7 +1070,7 @@ function scrollToBottom() {
   }
 }
 
-function messageBubble(role, content, attachments = []) {
+function messageBubble(role, content, attachments = [], origin = "") {
   const row = document.createElement("article");
   row.className = `message-row ${role}`;
   const avatar = document.createElement("div");
@@ -1070,7 +1080,7 @@ function messageBubble(role, content, attachments = []) {
   body.className = "message-body";
   const label = document.createElement("div");
   label.className = "message-author";
-  label.textContent = role === "user" ? "Você" : "Cockpit Agent";
+  label.textContent = role === "user" ? (origin === "copy-delegation" ? "Copy · delegação aprovada" : "Você") : (state.conversation?.agent_id === "copy" ? "Copy" : "Cockpit Agent");
   body.append(label);
   if (content) {
     const text = document.createElement("div");
@@ -1202,9 +1212,9 @@ function turnDetails(turn) {
 async function sendMessage() {
   if (state.activeTurn || state.sendingMessage) return;
   if (window.CockpitOperations?.enabled()) {
-    if (!state.conversation?.assistant_mode) {
+    if (state.conversation?.agent_id !== "copy") {
       await createAssistantSession();
-      if (!state.conversation?.assistant_mode) return;
+      if (state.conversation?.agent_id !== "copy") return;
     }
   } else if (!state.conversation && !(await createConversation())) return;
   const input = byId("message-input");
@@ -1333,6 +1343,13 @@ function completeAssistantToolActivity(data) {
 
 function assistantToolLabel(tool) {
   return ({
+    get_cockpit_state: "Consultando estado do Cockpit",
+    list_tasks: "Consultando demandas",
+    get_task: "Analisando demanda",
+    list_sessions: "Consultando sessões",
+    get_agent_session: "Analisando sessão do agente",
+    read_copy_history: "Recuperando contexto",
+    search_knowledge: "Consultando conhecimento",
     list_conversations: "Consultando conversas",
     read_conversation: "Lendo conversa",
     propose_send_message: "Preparando envio",
@@ -1617,7 +1634,7 @@ function updateSelectionControls() {
   byId("effort-summary").textContent = selection.reasoning_effort ? effortLabel(selection.reasoning_effort) : "";
   byId("approval-picker-label").textContent = selection.approval_policy === "never" ? "Aprovar por mim" : "Pedir aprovação";
   byId("composer-disclaimer").textContent = assistantMode
-    ? "Assistente Cockpit: leitura limitada de conversas; qualquer envio a outro chat exige sua aprovação explícita."
+    ? "Copy: estado, conhecimento e supervisão. Envios a outros chats exigem aprovação."
     : selection.approval_policy === "never"
     ? "O agente pode ler e alterar arquivos dentro do workspace. O provider não vai pausar para pedir aprovação (never). Sandbox: workspace-write."
     : "O agente pode ler e alterar arquivos dentro do workspace. Ações que exigem aprovação aguardam sua decisão. Sandbox: workspace-write.";
@@ -1745,7 +1762,7 @@ function togglePicker(id) {
 
 function closePickers() {
   for (const panel of document.querySelectorAll(".picker-popover")) panel.classList.add("hidden");
-  for (const trigger of document.querySelectorAll("[aria-expanded]")) trigger.setAttribute("aria-expanded", "false");
+  for (const trigger of document.querySelectorAll(".picker-anchor [aria-expanded]")) trigger.setAttribute("aria-expanded", "false");
 }
 
 function setActiveTurn(turnID, conversationID = state.conversation?.id || "") {
@@ -2170,9 +2187,11 @@ async function init() {
     state.defaultWorkspace = workspace.path;
     byId("workspace").textContent = workspace.path;
     await Promise.all([loadProjects(), loadConversations()]);
-    const firstActive = state.conversations.find((item) => !item.archived && (!operations || item.assistant_mode));
+    const firstActive = state.conversations.find((item) => !item.archived && (!operations || item.agent_id === "copy"));
     if (firstActive) await openConversation(firstActive.id);
+    else if (operations) await createAssistantSession({ focus: false });
     else updateSelectionControls();
+    renderConversation();
     updateTopbarProjectState();
   } catch (error) { showToast(error.message); }
   updateNotificationButton();

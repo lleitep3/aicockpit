@@ -105,7 +105,11 @@ func (a *CodexAdapter) RunTurn(
 		}
 		if len(request.Tools) > 0 {
 			threadParams["dynamicTools"] = request.Tools
-			threadParams["developerInstructions"] = cockpitAssistantInstructions
+			instructions := request.DeveloperInstructions
+			if instructions == "" {
+				instructions = cockpitAssistantInstructions
+			}
+			threadParams["developerInstructions"] = instructions
 		}
 		response, err := client.Call(ctx, "thread/start", threadParams)
 		if err != nil {
