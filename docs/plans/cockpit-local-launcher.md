@@ -15,3 +15,7 @@ Browser pages poll the local revision and reload when idle; pending message draf
 ## Validation
 
 Five isolated Python tests passed with real Git and simulated process operations. Test command: `rtk python3 -m unittest discover -s scripts -p test_agent_dev.py`. Full Go 1.26 build and test, actual browser/desktop startup and supervisor operation on the local machine remain unverified. Requires Linux, Python 3.9+, Git, Go per go.mod, Node, RTK and authorized repository access. The user must start the supervisor once; publishing a Git commit alone cannot start a process on their computer.
+
+## First-launch diagnostics
+
+Launch the supervisor itself unbuffered (`python3 -u scripts/agent-dev.py`); it uses RTK for build/test commands but requires unfiltered Git output for machine-readable identity/revision checks. It prints each stage. If the first launch fails and there is no last-good binary, it now exits nonzero with the failed step instead of silently waiting with the port closed. Later failed candidates preserve the previous healthy version. This change does not bypass validation gates. Local Go build/CI and actual startup remain unverified. The exact user's failure still requires the local terminal output.

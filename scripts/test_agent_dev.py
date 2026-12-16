@@ -79,6 +79,20 @@ class SupervisorTests(unittest.TestCase):
         self.assertFalse((self.supervisor.bins / revision).exists())
         self.assertEqual(len(list(self.directory.glob("candidate-*"))), 0)
 
+    def test_first_launch_failure_exits_instead_of_waiting(self):
+        with patch.object(self.supervisor, "fetch", return_value=self.new), patch.object(self.supervisor, "build", side_effect=subprocess.CalledProcessError(1, ["go", "test"])), patch.object(module.time, "sleep") as sleep:
+            with self.assertRaisesRegex(RuntimeError, "First launch failed"):
+                self.supervisor.loop(30)
+            sleep.assert_not_called()
+
+    def test_machine_readable_git_output_not_filtered(self):
+        with patch.object(module.subprocess, "run") as run:
+            run.return_value.stdout = self.new + "\n"
+            self.assertEqual(module.run(self.source, "git", "rev-parse", "HEAD", capture=True), self.new + "\n")
+            self.assertEqual(run.call_args.args[0], ["git", "rev-parse", "HEAD"])
+            module.run(self.source, "go", "test", "./...")
+            self.assertEqual(run.call_args.args[0], ["rtk", "go", "test", "./..."])
+
 
 if __name__ == "__main__":
     unittest.main()

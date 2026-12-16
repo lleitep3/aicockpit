@@ -21,7 +21,12 @@ ORIGINS = {"https://github.com/lleitep3/aicockpit", "git@github.com:lleitep3/aic
 
 
 def run(cwd, *args, capture=False):
-    return subprocess.run(["rtk", *args], cwd=cwd, check=True, text=True,
+    # The supervisor is a long-lived process, not a model consuming terminal
+    # output. For parsed Git values use the original, unfiltered stdout.
+    # RTK remains in use for human-facing test/build output.
+    command = list(args) if capture else ["rtk", *args]
+    print("Preview step: " + " ".join(args), flush=True)
+    return subprocess.run(command, cwd=cwd, check=True, text=True,
                           stdout=subprocess.PIPE if capture else None).stdout
 
 
@@ -176,6 +181,8 @@ class Supervisor:
         previous = self.last_good()
         if previous:
             self.start(previous)
+        else:
+            print("First launch: no previous healthy binary. The browser opens only after tests, build and health check.", flush=True)
         attempted = None
         pending = None
         while True:
@@ -194,6 +201,8 @@ class Supervisor:
             except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
                 print(f"Preview update not promoted: {error}", flush=True)
                 pending = None
+                if previous is None:
+                    raise RuntimeError("First launch failed: no healthy binary is available on port " + str(self.port) + ". Inspect the failed step above; do not wait for the browser.") from error
             time.sleep(interval)
 
 
@@ -229,6 +238,8 @@ def main():
             supervisor.loop(30)
         except KeyboardInterrupt:
             pass
+        except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+            parser.exit(1, f"Cockpit preview unavailable: {error}\n")
         finally:
             supervisor.stop()
 
