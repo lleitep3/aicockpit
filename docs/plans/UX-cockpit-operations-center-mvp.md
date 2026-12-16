@@ -9,10 +9,10 @@
 | Tela | Estado | Decisão |
 | --- | --- | --- |
 | UX-01 — Dashboard / visão geral do projeto | **Aprovada pelo usuário em 16/12/2026** | Preservar o layout da primeira versão do protótipo: navegação à esquerda, conteúdo operacional central, seletor de projeto e assistente recolhível à direita. |
-| UX-02 — Central de controle da tarefa | Proposta para avaliação | Detalhar maturidade, agentes, decisões, sessões, evidências e histórico, com ações de direcionamento. |
-| UX-03 — Detalhe de sessão | Proposta para avaliação | Abrir sessão a partir de tarefa e inspecionar contrato, chat, metadados, eventos e artefatos. |
+| UX-02 — Central de controle da tarefa | **Aprovada visualmente em 16/12/2026** | Detalhar maturidade, agentes, decisões, sessões, evidências e histórico, com ações de direcionamento. |
+| UX-03 — Detalhe de sessão | **Aprovada visualmente em 16/12/2026** | Abrir sessão a partir de tarefa e inspecionar contrato, chat, metadados, eventos e artefatos. |
 
-A aprovação é da tela UX-01 e sua experiência visual, não de toda a aplicação, dos dados fictícios, das demais telas ou da implementação do runtime. A versão 2 do protótipo preservou o dashboard: a comparação das capturas da primeira e segunda versões em Chromium (1440 × 1060, página inteira, mesmas condições) resultou em igualdade de pixels.
+A aprovação visual abrange UX-01, UX-02 e UX-03: dashboard explicitamente aprovado e feedback positivo do usuário sobre as demais telas apresentadas. Não implica aprovação das telas ainda não detalhadas, dos dados fictícios ou da implementação do runtime. O workflow de correção de bugs recebeu uma solicitação adicional: monitoramento pós-entrega. A versão 2 do protótipo preservou o dashboard: a comparação das capturas da primeira e segunda versões em Chromium (1440 × 1060, página inteira, mesmas condições) resultou em igualdade de pixels.
 
 ## UX-01 — Dashboard aprovado
 
@@ -23,7 +23,7 @@ A aprovação é da tela UX-01 e sua experiência visual, não de toda a aplica�
 - Assistente orquestrador na lateral direita, persistente/recolhível, com contexto do projeto. Ele consulta conhecimento, tarefas e workflows; delega execução em vez de implementar diretamente.
 - Catálogos iniciais de perfis de agentes e workflows devem vir disponíveis na instalação, conciliados com os assets existentes e com a disponibilidade real de providers.
 
-## UX-02 — Central de controle da tarefa (proposta)
+## UX-02 — Central de controle da tarefa (aprovada visualmente)
 
 O usuário deve conseguir saber imediatamente: onde a tarefa está, quem atua, por que está nessa etapa, o que falta, o que ocorreu e qual ação pode destravá-la.
 
@@ -55,7 +55,7 @@ O usuário deve conseguir saber imediatamente: onde a tarefa está, quem atua, p
 | Evidências | Testes, commits, PRs, deploys, resultados e gates associados. |
 | Histórico | Eventos e decisões ordenados, filtros de sessões, validação e decisões. |
 
-## UX-03 — Detalhe de sessão (proposta)
+## UX-03 — Detalhe de sessão (aprovada visualmente)
 
 - Contrato da delegação: objetivo, entregável, critérios, contexto, tarefa e workflow.
 - Chat da sessão: instrução do orquestrador, respostas do executor e eventos de ferramentas, em leitura no fluxo padrão.
@@ -63,9 +63,24 @@ O usuário deve conseguir saber imediatamente: onde a tarefa está, quem atua, p
 - Eventos e artefatos: logs sanitizados, mudanças, testes e resultados verificáveis.
 - Retorno à tarefa e direcionamentos pelo assistente orquestrador; não confundir chat de supervisão com chat de execução.
 
+## UX-04 — Workflow de correção de bug: monitoramento pós-entrega
+
+**Decisão de produto (16/12/2026):** a entrega de uma correção não encerra a tarefa quando o resultado depende de comportamento observável em uso real. O template de correção de bug inclui Diagnóstico → Correção → Validação → Entrega → Monitoramento pós-entrega → Encerramento e aprendizado.
+
+- No diagnóstico, definir a assinatura do bug (erro, evento, cenário ou métrica), ambiente, população/volume relevante, baseline, fonte de telemetria, versão/release, critério de sucesso, janela de observação e evidência mínima. Quando não existir instrumentação, criar/validar a necessária ou explicitar o impedimento.
+- Após o deploy e o smoke test, mostrar o estado **Em monitoramento** (Operations), distinto de execução ativa de agente, entrega e conclusão. O tempo de monitoramento não é tempo de execução de um modelo.
+- No dashboard e na tarefa, apresentar início/fim previstos da janela, última/próxima coleta, métrica antes/depois, limiar, volume observado e situação (saudável, recorrência, dados insuficientes ou fonte indisponível); permitir abrir série temporal e evidências.
+- Exibir o agente/perfil responsável pela observabilidade (SRE/DevOps, a reconciliar com o catálogo existente), mesmo sem sessão ativa. Coleta por job/evento determinístico; criar sessão de investigação quando necessária, sem manter Codex ou container permanentemente ligado.
+- Se o bug reaparecer, notificar, registrar evidência e reabrir/retornar a tarefa para diagnóstico/correção, preservando o histórico. Se o impacto exigir rollback, seguir políticas e autorização do ambiente; não executar rollback apenas por texto do modelo.
+- Se não houver tráfego suficiente, a métrica estiver indisponível ou o resultado for inconclusivo, não marcar resolvido por ausência de erros; estender/reavaliar a observação ou registrar impedimento. A duração e os limites são configuráveis por bug/ambiente, não uma regra fixa de 24 h.
+- Encerrar quando os critérios de sucesso e cobertura forem satisfeitos, consolidando evidências e aprendizado na KB. A supervisão continua podendo detectar recorrências após o encerramento e vincular nova ocorrência à tarefa original conforme política.
+- Exemplo de UI (fictício): taxa de falhas de autenticação, baseline antes do deploy, taxa pós-release, quantidade de tentativas, evolução temporal, janela e status do gate. New Relic é uma fonte candidata para o piloto Partilhar; não pressupor métrica existente ou acesso funcional.
+
+A adição da etapa é aprovada como requisito pelo usuário; desenho específico, integração e valores dos thresholds/janelas ainda precisam ser validados. Preservar o dashboard e os detalhes de tarefa/sessão aprovados, adicionando indicadores somente onde forem pertinentes.
+
 ## Validação e limitações
 
-Protótipo v2 HTML, com dados fictícios, avaliado no Chromium: dashboard preservado, abertura de tarefa e sessão, metadados, aba de workflow, filtro de histórico e fluxo simulado de aceleração. Nenhuma alteração de código do Cockpit, agente real, credencial, tarefa real ou deploy foi realizada. A comparação visual com a versão mais recente de halppme/agents continua pendente de acesso ao checkout/repositório. As telas UX-02 e UX-03 aguardam avaliação do usuário.
+Protótipo v2 HTML, com dados fictícios, avaliado no Chromium: dashboard preservado, abertura de tarefa e sessão, metadados, aba de workflow, filtro de histórico e fluxo simulado de aceleração. Nenhuma alteração de código do Cockpit, agente real, credencial, tarefa real ou deploy foi realizada. A comparação visual com a versão mais recente de halppme/agents continua pendente de acesso ao checkout/repositório. As telas UX-02 e UX-03 receberam feedback positivo do usuário em 16/12/2026; a nova experiência de monitoramento pós-entrega ainda precisa ser prototipada e avaliada.
 
 ## Critérios de aceite de UX para a implementação
 
@@ -76,3 +91,4 @@ Protótipo v2 HTML, com dados fictícios, avaliado no Chromium: dashboard preser
 - Ações de supervisão exibem efeito esperado e respeitam políticas, dependências e evidências.
 - Detalhes de sessões permanecem disponíveis após falhas e retomadas.
 - Informações indisponíveis são sinalizadas, não inventadas.
+- O workflow de correção de bug mostra a etapa pós-entrega e só exibe conclusão após evidência suficiente de sucesso; recorrência, falta de tráfego e indisponibilidade da telemetria são distinguíveis no dashboard e no detalhe.
