@@ -49,16 +49,23 @@ Pass --desktop to open the Electron desktop window.`,
 }
 
 func runAgentDesktop(ctx context.Context) error {
-	desktopDir := "/home/lleite/projects/aicockpit/internal/personalagent/desktop"
+	desktopDir := personalAgentDesktopDir()
 	electronBin := filepath.Join(desktopDir, "node_modules", ".bin", "electron")
 	if _, err := os.Stat(electronBin); err != nil {
-		return fmt.Errorf("Electron binary not found at %s (run npm ci in %s)", electronBin, desktopDir)
+		return fmt.Errorf("Electron binary not found at %s (run npm ci in %s or set COCKPIT_PERSONAL_AGENT_DESKTOP_DIR)", electronBin, desktopDir)
 	}
 	cmd := exec.CommandContext(ctx, electronBin, "--no-sandbox", desktopDir)
 	cmd.Dir = desktopDir
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
+}
+
+func personalAgentDesktopDir() string {
+	if configured := os.Getenv("COCKPIT_PERSONAL_AGENT_DESKTOP_DIR"); configured != "" {
+		return configured
+	}
+	return filepath.Join("internal", "personalagent", "desktop")
 }
 
 func resolveAgentWorkspace(workspace string) string {

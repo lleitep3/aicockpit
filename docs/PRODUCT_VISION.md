@@ -73,14 +73,19 @@ também não reprova o doctor. `internal/agents` executa uma tarefa em
 faz um turno: recall na memória, prompt, execução num `Backend` e retain
 de um registro curto. O backend vem de `--backend` (`claude`, `codex` ou
 `api:<provider>`), de `agents.backend` na configuração, ou do primeiro
-disponível. `--no-memory` pula o recall e o retain. Não há laço de
-ferramentas nem router.
+disponível. `--no-memory` pula o recall e o retain. Não há laço de ferramentas
+nesse comando.
+
+`cockpit agent` é o entrypoint oficial do assistente persistente. Ele instancia
+`internal/personalagent.Service`, o `ProviderRegistry` e o `HTTPHandler`. O
+mesmo runtime atende a interface web embutida e o shell Electron. Ele mantém
+sessões, roteamento, eventos, ferramentas Cockpit, aprovações e auditoria.
 
 Assets como `cockpit-builder` são instruções compiladas para os provedores.
-Não existe comando `cockpit agent`. O assistente é `cockpit ask`. Comandos
-antigos de instalação (`cockpit agent install` e similares) continuam sem
-implementação. O índice de comandos em
-[docs/commands/README.md](commands/README.md) registra `cockpit ask`.
+`cockpit ask` é o caminho one-shot para scripts; `cockpit agent` é o runtime
+persistente. Comandos antigos de instalação (`cockpit agent install` e
+similares) continuam sem implementação. O índice de comandos em
+[docs/commands/README.md](commands/README.md) registra ambos os entrypoints.
 
 ## Direção acordada
 
@@ -151,8 +156,8 @@ cada bank é declarado pelos compiladores quando o serviço está habilitado.
 Cada fase entrega um contrato testável e deixa as seguintes intactas. As
 fases 1 a 4 estão no código. As fases 5 e 6 estão em `internal/agents`
 (`CLIBackend` para `claude` e `codex`, `APIBackend` para as APIs). A fase 7
-é o comando `cockpit ask`. Os nomes das fases seguintes são o alvo do
-desenho e ainda não existem na CLI.
+é o comando `cockpit ask`; o runtime persistente está em `cockpit agent`.
+As fases de trajetória, eval e observabilidade ainda são o alvo do desenho.
 
 | Fase | Entrega | Resultado |
 |---|---|---|
@@ -162,10 +167,12 @@ desenho e ainda não existem na CLI.
 | 4 | Compiladores injetam o MCP do Hindsight | Cada bank configurado vira um servidor MCP declarado aos provedores que já recebem skills e MCP. Sem bank, os compiladores não inventam um endpoint. |
 | 5 | `internal/agents` com `Backend` e `CLIBackend` | Interface única de worker para uma tarefa. `CLIBackend` executa `claude -p` (stream-json) e `codex exec` (JSONL), com timeout, cancelamento, diretório e modelo opcional. `gemini -p` e `copilot` ficam para depois. |
 | 6 | `APIBackend` | O mesmo `Backend` chama a API do provedor com o token do vault. Anthropic Messages e Chat Completions compatível com OpenAI. Falha de vault fechado ou token ausente nega a chamada. Sem laço de ferramentas. |
-| 7 | `cockpit ask` | Um turno: recall, prompt, um `Backend` e retain. `--backend` fixa o worker; sem flag, vale `agents.backend` ou o primeiro disponível. Ainda sem laço de ferramentas e sem router. |
-| 8 | Tool loop | Laço de ferramentas com MCP, guardrails lidos de `permissions.yaml` e sessões persistidas. Comando negado pela política não executa. |
-| 9 | Router | Escolhe worker, modo CLI ou API e modelo conforme a tarefa, a disponibilidade local e a política. O chamador ainda pode fixar o backend. |
-| 10 | Daemon, rotinas e canais | Processo residente, rotinas agendadas e canais de entrada para o mesmo `cockpit ask`. Os canais concretos entram quando houver um desenho próprio. |
+| 7 | `cockpit ask` | Um turno one-shot: recall, prompt, um `Backend` e retain. Caminho compatível para scripts. |
+| 8 | `cockpit agent` + `internal/personalagent` | Runtime oficial de sessões persistentes, adapters, streaming, roteamento, ferramentas estruturadas, aprovações e auditoria. |
+| 9 | Trajetórias canônicas | Emitir uma trajetória por turno, exportável para ATIF e adequada a replay. |
+| 10 | Evals e observabilidade | Rodar evals end-to-end/component-level e publicar spans, tokens, custo, retries e scores. |
+| 11 | Router avançado | Escolher worker, modo CLI/API e modelo conforme tarefa, disponibilidade e política. O chamador ainda pode fixar o backend. |
+| 12 | Daemon, rotinas e canais | Processo residente, rotinas agendadas e canais de entrada para o mesmo runtime do Personal Agent. |
 
 ### Fase 1 — Interface de memória
 
@@ -332,10 +339,11 @@ quando o serviço responde, também no Hindsight. `--no-memory` pula os dois.
 Os testes usam `memory.Fake` e um `Backend` falso e não invocam CLIs nem a
 rede.
 
-`cockpit ask` é o sucessor da ideia antiga de `cockpit agent run`. Não há
-comando `cockpit agent`.
+`cockpit ask` é o caminho one-shot para automações. O comando `cockpit agent`
+é o entrypoint do Personal Agent persistente e usa diretamente
+`internal/personalagent`.
 
-### Fase 8 — Laço de ferramentas
+### Capacidades em evolução — laço de ferramentas genérico
 
 O laço permite ao worker pedir ferramentas. Ferramentas MCP entram pela
 configuração injetada na fase 4 e por servidores declarados na sessão. Antes
@@ -345,7 +353,7 @@ diretório fora de `allowed_dirs` interrompem a ferramenta e registram o
 motivo. Sessões guardam histórico, backend e grants usados, em diretório
 privado sob `~/.cockpit/`.
 
-### Fase 9 — Router
+### Capacidades em evolução — router avançado
 
 O router implementa a escolha que `cockpit ask` usa quando a pessoa não fixa
 o worker. A decisão considera binário presente no `PATH`, token no vault,
@@ -353,7 +361,7 @@ política do projeto e o pedido. A escolha fica na sessão para auditoria. Um
 flag explícito de backend continua tendo prioridade. A ordem fixa da fase 7
 (claude, codex, API configurada) não é este router.
 
-### Fase 10 — Daemon, rotinas e canais
+### Capacidades em evolução — daemon, rotinas e canais
 
 Um daemon reutiliza `ask`, o router e as sessões para trabalho que não cabe
 num único processo de terminal: rotinas com agenda e canais que entregam uma

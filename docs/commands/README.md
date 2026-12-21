@@ -23,7 +23,7 @@ Complete reference for all AICockpit CLI commands.
 | Command | Description | Status |
 |---------|-------------|--------|
 | `cockpit pkg` | Package management | PLANNED |
-| `cockpit agent` | Not a command. Run a task with [`cockpit ask`](ask.md). | — |
+| `cockpit agent` | Start the local Personal Agent interface. | [agent.md](agent.md) |
 | `cockpit skill` | Skill management | PLANNED |
 | `cockpit rule` | Rule management | PLANNED |
 | `cockpit hook` | Hook management | PLANNED |
