@@ -1549,15 +1549,15 @@ func (s *Service) awaitAssistantAction(
 }
 
 func decisionError(decision string) error {
-	if decision == "approve" || decision == "reject" {
-		return nil
+	if err := (ApprovalPolicy{}).ValidateAssistantDecision(decision); err != nil {
+		return errors.New("assistant action decision was unavailable")
 	}
-	return errors.New("assistant action decision was unavailable")
+	return nil
 }
 
 func (s *Service) DecideAssistantAction(assistantID, actionID, decision string) error {
-	if decision != "approve" && decision != "reject" {
-		return errors.New("decision must be approve or reject")
+	if err := (ApprovalPolicy{}).ValidateAssistantDecision(decision); err != nil {
+		return err
 	}
 	lock := s.conversationLock(assistantID)
 	lock.Lock()
@@ -1619,7 +1619,7 @@ func (s *Service) DecideAssistantAction(assistantID, actionID, decision string) 
 		}
 		destinationLock.Unlock()
 	}
-	if time.Now().UTC().After(action.ExpiresAt) {
+	if (ApprovalPolicy{}).IsExpired(action.ExpiresAt, time.Now().UTC()) {
 		action.Status = "expired"
 		action.DecidedAt = time.Now().UTC()
 		assistant.AssistantAudit = append(assistant.AssistantAudit, AssistantAuditEvent{
@@ -1662,11 +1662,7 @@ func (s *Service) DecideAssistantAction(assistantID, actionID, decision string) 
 		lock.Unlock()
 		return errors.New("assistant action is no longer awaiting a decision")
 	}
-	if decision == "approve" {
-		action.Status = "approved"
-	} else {
-		action.Status = "rejected"
-	}
+	action.Status, _ = (ApprovalPolicy{}).AssistantDecisionStatus(decision)
 	action.DecidedAt = time.Now().UTC()
 	assistant.AssistantAudit = append(assistant.AssistantAudit, AssistantAuditEvent{
 		TurnID: action.TurnID, Tool: "propose_send_message", ConversationID: action.ConversationID,
@@ -2111,8 +2107,8 @@ func (s *Service) awaitApproval(ctx context.Context, conversationID, turnID stri
 }
 
 func (s *Service) DecideApproval(conversationID, turnID, requestID, decision string) error {
-	if decision != "accept" && decision != "decline" {
-		return errors.New("approval decision must be accept or decline")
+	if err := (ApprovalPolicy{}).ValidateToolDecision(decision); err != nil {
+		return err
 	}
 	s.mu.Lock()
 	active := s.active[conversationID]
@@ -2223,13 +2219,7 @@ func validateReasoningEffort(model Model, effort string) error {
 }
 
 func normalizeApprovalPolicy(policy string) (string, error) {
-	if policy == "" || policy == "on-request" {
-		return "on-request", nil
-	}
-	if policy == "never" {
-		return policy, nil
-	}
-	return "", fmt.Errorf("approval policy %q is not supported", policy)
+	return (ApprovalPolicy{}).Normalize(policy)
 }
 
 func normalizeRoutingMode(mode string) (string, error) {
