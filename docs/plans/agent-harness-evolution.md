@@ -72,6 +72,11 @@ Critérios de aceite:
 
 ### Fase 2 — trajetória canônica
 
+**Progresso:** o contrato inicial `Trajectory`/`TrajectoryStep` e o projetor
+`BuildTrajectory` já existem, reaproveitando metadados de `Turn`, eventos de
+execução e auditoria do assistente sem alterar o transcript. Persistência
+automática, redaction e replay continuam deliberadamente fora desta fatia.
+
 Criar um modelo interno que registre task, turn, conversation e trace IDs;
 provider, modelo, versões e catálogo; prompt/contexto transferido; eventos de
 modelo, ferramentas, aprovações e resultados; retries, timeout, exit code e
