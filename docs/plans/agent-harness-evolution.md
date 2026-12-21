@@ -47,10 +47,10 @@ Critérios de aceite:
 
 ### Fase 1 — fronteiras do runtime
 
-**Progresso:** `ToolRegistry` extraído na primeira fatia técnica. Os schemas
-provider-neutral e a validação de argumentos agora ficam fora do `Service`; a
-execução ainda permanece no coordenador até a extração das políticas de
-aprovação e auditoria.
+**Progresso:** `ToolRegistry` e `AuditRecorder` extraídos. Os schemas
+provider-neutral, a validação de argumentos e a persistência de auditoria agora
+ficam fora do `Service`; a execução das ferramentas e as transições de
+aprovação ainda permanecem no coordenador até a próxima fatia.
 
 Extrair do `personalagent.Service` componentes com responsabilidade única:
 

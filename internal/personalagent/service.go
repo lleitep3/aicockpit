@@ -56,6 +56,7 @@ type Service struct {
 	active    map[string]*activeTurn
 	events    *eventHub
 	tools     ToolRegistry
+	audit     *AuditRecorder
 }
 
 type activeTurn struct {
@@ -89,6 +90,7 @@ func NewService(store *Store, providers *ProviderRegistry, workspace string) (*S
 		active:    make(map[string]*activeTurn),
 		events:    newEventHub(),
 	}
+	service.audit = newAuditRecorder(store, service.conversationLock)
 	if err := service.recoverInterruptedTurns(); err != nil {
 		return nil, err
 	}
@@ -1213,7 +1215,7 @@ func (s *Service) runAssistantTool(
 			}
 		}
 	}
-	if auditErr := s.recordAssistantAudit(assistantID, event); auditErr != nil {
+	if auditErr := s.audit.Record(assistantID, event); auditErr != nil {
 		s.events.Publish(turnID, "assistant_tool_completed", map[string]any{
 			"activity_id": activityID, "tool": name, "status": "failed",
 		})
@@ -1527,7 +1529,7 @@ func (s *Service) awaitAssistantAction(
 		if !expiredByTimer {
 			return AssistantAction{}, "", errors.New("assistant action approval expired")
 		}
-		if err := s.recordAssistantAudit(assistantID, AssistantAuditEvent{
+		if err := s.audit.Record(assistantID, AssistantAuditEvent{
 			TurnID: turnID, Tool: "propose_send_message", ConversationID: destinationID,
 			ActionID: actionID, PayloadHash: action.PayloadHash,
 			Status: "expired", OccurredAt: time.Now().UTC(),
@@ -1739,27 +1741,6 @@ func (s *Service) updateAssistantAction(assistantID, actionID string, update fun
 		return s.store.Save(assistant)
 	}
 	return errors.New("assistant action was not found")
-}
-
-func (s *Service) recordAssistantAudit(assistantID string, event AssistantAuditEvent) error {
-	lock := s.conversationLock(assistantID)
-	lock.Lock()
-	defer lock.Unlock()
-	assistant, err := s.store.Load(assistantID)
-	if err != nil {
-		return err
-	}
-	if !assistant.AssistantMode {
-		return errors.New("assistant session was not found")
-	}
-	now := event.OccurredAt
-	if now.IsZero() {
-		now = time.Now().UTC()
-	}
-	event.OccurredAt = now
-	assistant.AssistantAudit = append(assistant.AssistantAudit, event)
-	assistant.UpdatedAt = now
-	return s.store.Save(assistant)
 }
 
 func (s *Service) resolveTurnSelection(
