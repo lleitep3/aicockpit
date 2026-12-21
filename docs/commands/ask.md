@@ -1,6 +1,10 @@
 # Command: `cockpit ask`
 
-Run one assistant turn on a local CLI or a provider API.
+Run one backwards-compatible worker turn on a local CLI or provider API.
+
+The persistent Cockpit assistant is [`cockpit agent`](agent.md). `cockpit ask`
+shares worker and memory contracts, but does not replace the Personal Agent
+session runtime.
 
 ## Usage
 
@@ -13,14 +17,16 @@ cockpit ask --json "<task>"
 
 ## Description
 
-`cockpit ask` is one turn:
+`cockpit ask` is one one-shot turn:
 
 1. Recall relevant memories for the task.
 2. Build a prompt that includes those memories.
 3. Run one worker and stream its text to the terminal.
 4. Retain a short record of the task and the result.
 
-There is no tool loop and no router. `cockpit ask` replaces the old idea of `cockpit agent run`. There is still no `cockpit agent` install or list command.
+There is no tool loop in this command. The router, structured Cockpit tools,
+approvals, persistent sessions and audit trail belong to `cockpit agent`, which
+uses `internal/personalagent`.
 
 ## Flags
 
@@ -79,6 +85,7 @@ Human output is the worker text as it arrives. `--json` prints the same result:
 
 ## Related commands
 
+- [`cockpit agent`](agent.md) — official persistent Personal Agent interface
 - [`cockpit memory`](memory.md) — optional local Hindsight server
 - [`cockpit doctor`](doctor.md) — CLI installation and API token presence
 - [Product vision, phase 7](../PRODUCT_VISION.md#fase-7--cockpit-ask)
