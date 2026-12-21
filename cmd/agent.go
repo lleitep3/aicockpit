@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"syscall"
 	"time"
@@ -65,9 +64,6 @@ func runAgentDesktop(ctx context.Context) error {
 func personalAgentDesktopDir() string {
 	if configured := os.Getenv("COCKPIT_PERSONAL_AGENT_DESKTOP_DIR"); configured != "" {
 		return configured
-	}
-	if _, sourceFile, _, ok := runtime.Caller(0); ok {
-		return filepath.Join(filepath.Dir(sourceFile), "..", "internal", "personalagent", "desktop")
 	}
 	return filepath.Join("internal", "personalagent", "desktop")
 }
