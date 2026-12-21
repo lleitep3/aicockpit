@@ -41,6 +41,11 @@ with the provider CLI; the browser does not receive provider credentials.
 | `--port` | Loopback TCP port. `0` selects an available port. |
 | `--desktop` | Open the Electron shell backed by the same Personal Agent runtime. |
 
+When `--desktop` is used from a source checkout, run `npm ci` in
+`internal/personalagent/desktop`. When using an installed binary, set
+`COCKPIT_PERSONAL_AGENT_DESKTOP_DIR` to the directory containing the Electron
+shell. The CLI does not assume a developer-specific filesystem path.
+
 ## Relationship with `cockpit ask`
 
 `cockpit ask` is the one-shot compatibility command. It is useful for scripts

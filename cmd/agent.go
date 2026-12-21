@@ -52,7 +52,7 @@ func runAgentDesktop(ctx context.Context) error {
 	desktopDir := personalAgentDesktopDir()
 	electronBin := filepath.Join(desktopDir, "node_modules", ".bin", "electron")
 	if _, err := os.Stat(electronBin); err != nil {
-		return fmt.Errorf("Electron binary not found at %s (run npm ci in %s)", electronBin, desktopDir)
+		return fmt.Errorf("Electron binary not found at %s (run npm ci in %s or set COCKPIT_PERSONAL_AGENT_DESKTOP_DIR)", electronBin, desktopDir)
 	}
 	cmd := exec.CommandContext(ctx, electronBin, "--no-sandbox", desktopDir)
 	cmd.Dir = desktopDir
