@@ -196,13 +196,14 @@ For more details, see [Quick Start Guide](docs/QUICK_START.md).
 - **`cockpit project add`** - Create a new task in the Kanban board
 - **`cockpit project move`** - Change the state of a task (todo, in_progress, done)
 
-### Assistant
+### Assistant and Personal Agent
 
-- **`cockpit ask "<task>"`** - Run one assistant turn (memory recall, a `claude`, `codex`, or API worker, streamed output, and retain). See [cockpit ask](docs/commands/ask.md).
+- **`cockpit agent`** - Start the official local Cockpit Personal Agent interface. It uses the `internal/personalagent` runtime for persistent sessions, provider adapters, streaming, tools, approvals and audit records. See [Personal Agent](docs/commands/agent.md).
+- **`cockpit agent --desktop`** - Open the same Personal Agent runtime inside the Electron shell.
+- **`cockpit ask "<task>"`** - Run one backwards-compatible one-shot worker turn. It is a CLI convenience path, not a separate assistant runtime. See [cockpit ask](docs/commands/ask.md).
 
 ### Planned Commands
 
-- **`cockpit agent`** - Not a command. Run a task with `cockpit ask` ([product vision](docs/PRODUCT_VISION.md#fase-7--cockpit-ask))
 - **`cockpit skills`** - Manage skills explicitly
 - **`cockpit rules`** - Manage rules explicitly
 

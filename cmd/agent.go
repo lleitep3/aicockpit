@@ -25,9 +25,9 @@ func NewAgentCommand() *cobra.Command {
 	var desktop, noOpen, watch bool
 	var source string
 	command := &cobra.Command{
-		Use:   "agent",
+		Use:     "agent",
 		Aliases: []string{"agente"},
-		Short: "Start the local Cockpit Personal Agent interface",
+		Short:   "Start the local Cockpit Personal Agent interface",
 		Long: `Start the local Cockpit agent interface. The service binds only to 127.0.0.1.
 Conversations are stored under ~/.cockpit/conversations. The workspace defaults
 to ~/.cockpit/workspace; pass --workspace to select another directory.
@@ -46,7 +46,11 @@ for the local development supervisor (from an authorized source checkout).`,
 				return runAgentWatch(command.Context(), source, port, workspace, noOpen)
 			}
 			if desktop {
-				return runAgentDesktop(command.Context(), source, port, workspace)
+				desktopSource := source
+				if !command.Flags().Changed("source") {
+					desktopSource = ""
+				}
+				return runAgentDesktop(command.Context(), desktopSource, port, workspace)
 			}
 			workspace = resolveAgentWorkspace(workspace)
 			return runAgentServer(command.Context(), command, workspace, port)
@@ -62,31 +66,59 @@ for the local development supervisor (from an authorized source checkout).`,
 }
 
 func runAgentDesktop(ctx context.Context, source string, port int, workspace string) error {
-	root, err := filepath.Abs(source)
-	if err != nil { return err }
-	desktopDir := filepath.Join(root,"internal","personalagent","desktop")
-	electronBin := filepath.Join(desktopDir,"node_modules",".bin","electron")
-	if _,err:=os.Stat(electronBin);err!=nil {
-		return fmt.Errorf("Electron dependencies not found; run npm ci in %s",desktopDir)
+	desktopDir, err := resolvePersonalAgentDesktopDir(source)
+	if err != nil {
+		return err
 	}
-	cmd:=exec.CommandContext(ctx,"npm","start")
-	cmd.Dir=desktopDir
-	cmd.Env=append(os.Environ(),"COCKPIT_AGENT_PORT="+strconv.Itoa(port),"COCKPIT_AGENT_WORKSPACE="+resolveAgentWorkspace(workspace))
-	cmd.Stdout,cmd.Stderr,cmd.Stdin=os.Stdout,os.Stderr,os.Stdin
+	electronBin := filepath.Join(desktopDir, "node_modules", ".bin", "electron")
+	if _, err := os.Stat(electronBin); err != nil {
+		return fmt.Errorf("Electron binary not found at %s (run npm ci in %s or set COCKPIT_PERSONAL_AGENT_DESKTOP_DIR)", electronBin, desktopDir)
+	}
+	cmd := exec.CommandContext(ctx, "npm", "start")
+	cmd.Dir = desktopDir
+	cmd.Env = append(os.Environ(), "COCKPIT_AGENT_PORT="+strconv.Itoa(port), "COCKPIT_AGENT_WORKSPACE="+resolveAgentWorkspace(workspace))
+	cmd.Stdout, cmd.Stderr, cmd.Stdin = os.Stdout, os.Stderr, os.Stdin
 	return cmd.Run()
 }
 
-func runAgentWatch(ctx context.Context,source string,port int,workspace string,noOpen bool) error {
-	if port==0{return errors.New("--watch requires a fixed port")}
-	root,err:=filepath.Abs(source);if err!=nil{return err}
-	script:=filepath.Join(root,"scripts","agent-dev.py")
-	if _,err:=os.Stat(script);err!=nil{return fmt.Errorf("development supervisor not found in %s; use --source with the MVP checkout",root)}
-	args:=[]string{script,"--source",root,"--port",strconv.Itoa(port)}
-	if workspace!=""{args=append(args,"--workspace",workspace)}
-	if noOpen{args=append(args,"--no-open")}
-	cmd:=exec.CommandContext(ctx,"python3",args...)
-	cmd.Stdout,cmd.Stderr,cmd.Stdin=os.Stdout,os.Stderr,os.Stdin
+func runAgentWatch(ctx context.Context, source string, port int, workspace string, noOpen bool) error {
+	if port == 0 {
+		return errors.New("--watch requires a fixed port")
+	}
+	root, err := filepath.Abs(source)
+	if err != nil {
+		return err
+	}
+	script := filepath.Join(root, "scripts", "agent-dev.py")
+	if _, err := os.Stat(script); err != nil {
+		return fmt.Errorf("development supervisor not found in %s; use --source with the MVP checkout", root)
+	}
+	args := []string{script, "--source", root, "--port", strconv.Itoa(port)}
+	if workspace != "" {
+		args = append(args, "--workspace", workspace)
+	}
+	if noOpen {
+		args = append(args, "--no-open")
+	}
+	cmd := exec.CommandContext(ctx, "python3", args...)
+	cmd.Stdout, cmd.Stderr, cmd.Stdin = os.Stdout, os.Stderr, os.Stdin
 	return cmd.Run()
+}
+
+func personalAgentDesktopDir() string {
+	if configured := os.Getenv("COCKPIT_PERSONAL_AGENT_DESKTOP_DIR"); configured != "" {
+		return configured
+	}
+	return filepath.Join("internal", "personalagent", "desktop")
+}
+
+// An explicit checkout takes precedence over the environment override. Without
+// --source, preserve the desktop directory configuration from main.
+func resolvePersonalAgentDesktopDir(source string) (string, error) {
+	if source == "" {
+		return filepath.Abs(personalAgentDesktopDir())
+	}
+	return filepath.Abs(filepath.Join(source, "internal", "personalagent", "desktop"))
 }
 
 func resolveAgentWorkspace(workspace string) string {
@@ -97,16 +129,18 @@ func resolveAgentWorkspace(workspace string) string {
 }
 
 func runAgentServer(parent context.Context, command *cobra.Command, workspace string, port int) error {
-	noOpen,_:=command.Flags().GetBool("no-open")
-	if port!=0 && !noOpen && existingAgent(port) {
-		address:="http://127.0.0.1:"+strconv.Itoa(port)
-		_,_=fmt.Fprintf(command.OutOrStdout(),"Open: %s\n",address)
+	noOpen, _ := command.Flags().GetBool("no-open")
+	if port != 0 && !noOpen && existingAgent(port) {
+		address := "http://127.0.0.1:" + strconv.Itoa(port)
+		_, _ = fmt.Fprintf(command.OutOrStdout(), "Open: %s\n", address)
 		return launchAgentBrowser(address)
 	}
 	// Bind first: an occupied port must not trigger recovery on shared conversations.
-	address:=net.JoinHostPort("127.0.0.1",strconv.Itoa(port))
-	listener,err:=net.Listen("tcp4",address)
-	if err!=nil{return fmt.Errorf("listen on loopback: %w",err)}
+	address := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	listener, err := net.Listen("tcp4", address)
+	if err != nil {
+		return fmt.Errorf("listen on loopback: %w", err)
+	}
 	defer listener.Close()
 	store, err := personalagent.NewStore(filepath.Join(config.GetCockpitDir(), "conversations"))
 	if err != nil {
@@ -143,7 +177,11 @@ func runAgentServer(parent context.Context, command *cobra.Command, workspace st
 	}()
 	_, _ = fmt.Fprintf(command.OutOrStdout(), "Cockpit Personal Agent\nWorkspace: %s\nOpen: http://%s\nPress Ctrl+C to stop.\n", service.Workspace(), host)
 	if !noOpen {
-		go func(){if err:=launchAgentBrowser("http://"+host);err!=nil{_,_=fmt.Fprintf(command.ErrOrStderr(),"Browser launch unavailable: %v\n",err)}}()
+		go func() {
+			if err := launchAgentBrowser("http://" + host); err != nil {
+				_, _ = fmt.Fprintf(command.ErrOrStderr(), "Browser launch unavailable: %v\n", err)
+			}
+		}()
 	}
 	serveErr := server.Serve(listener)
 	if !errors.Is(serveErr, http.ErrServerClosed) {

@@ -32,12 +32,28 @@ func TestCopySessionSeparatesIdentityFromUserInput(t *testing.T) {
 		if request.Prompt != "Quais são as demandas?" || !strings.Contains(request.DeveloperInstructions, "Você é Copy") || request.Sandbox != "read-only" {
 			t.Fatal("instructions and user prompt not separated")
 		}
-	case <-time.After(2*time.Second):
+		if request.OnNativeThreadStarting == nil || request.OnNativeSession == nil {
+			t.Fatal("native session continuity callbacks were not registered")
+		}
+		seen := map[string]bool{}
+		for _, spec := range request.Tools {
+			name, ok := spec["name"].(string)
+			if !ok || seen[name] {
+				t.Fatalf("invalid or duplicate tool: %v", spec["name"])
+			}
+			seen[name] = true
+		}
+		for _, spec := range append((ToolRegistry{}).Specs(), copyToolSpecs()...) {
+			if !seen[spec["name"].(string)] {
+				t.Fatalf("missing tool %s", spec["name"])
+			}
+		}
+	case <-time.After(2 * time.Second):
 		t.Fatal("provider request not received")
 	}
 	select {
 	case <-adapter.toolReply:
-	case <-time.After(2*time.Second):
+	case <-time.After(2 * time.Second):
 		t.Fatal("state tool did not reply")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
