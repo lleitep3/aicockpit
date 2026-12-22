@@ -224,3 +224,72 @@ func TestEventLimits(t *testing.T) {
 		t.Fatal("oversized event accepted")
 	}
 }
+
+func TestCleanupUsesOnlyConfirmedContainerID(t *testing.T) {
+	id := strings.Repeat("a", 64)
+	for _, tc := range []struct {
+		name     string
+		cid      string
+		writeCID bool
+		failure  bool
+		wantCall bool
+	}{
+		{name: "confirmed", cid: id, writeCID: true, wantCall: true},
+		{name: "daemon failure", cid: id, writeCID: true, failure: true, wantCall: true},
+		{name: "missing CID", failure: true},
+		{name: "invalid CID", cid: "unverified-container", writeCID: true, failure: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			cidfile, called := filepath.Join(root, "cid"), filepath.Join(root, "called")
+			if tc.writeCID {
+				if err := os.WriteFile(cidfile, []byte(tc.cid), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			script := "#!/bin/sh\nprintf '%s' \"$*\" > \"$CALLED\"\n"
+			if tc.failure {
+				script += "exit 1\n"
+			}
+			if err := os.WriteFile(filepath.Join(root, "docker"), []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
+			err := cleanupPilotContainer(fixture(), "cockpit-copy-test", cidfile, []string{"CALLED=" + called})
+			if (err != nil) != tc.failure {
+				t.Fatalf("cleanup error: %v", err)
+			}
+			if err != nil && !strings.Contains(err.Error(), "cockpit-copy-test") {
+				t.Fatal("cleanup uncertainty omitted")
+			}
+			got, readErr := os.ReadFile(called)
+			if tc.wantCall {
+				want := "--host unix:///var/run/docker.sock rm -f " + id
+				if readErr != nil || string(got) != want {
+					t.Fatalf("cleanup args=%q err=%v", got, readErr)
+				}
+			} else if !os.IsNotExist(readErr) {
+				t.Fatal("Docker invoked without verified identity")
+			}
+		})
+	}
+}
+
+func TestRunRejectsInvalidRepositoryAndConfig(t *testing.T) {
+	root := t.TempDir()
+	c := fixture()
+	c.Repo = root
+	if _, err := Run(context.Background(), c, "cockpit-copy-test", "Analyze", nil); err == nil {
+		t.Fatal("non-repository accepted")
+	}
+	if out, err := exec.Command("git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git: %s: %v", out, err)
+	}
+	if _, err := Run(context.Background(), c, "cockpit-copy-test", "Analyze", nil); err == nil {
+		t.Fatal("repository without HEAD accepted")
+	}
+	c.Image = "unpinned:latest"
+	if _, err := Run(context.Background(), c, "cockpit-copy-test", "Analyze", nil); err == nil {
+		t.Fatal("invalid config accepted")
+	}
+}

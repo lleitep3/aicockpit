@@ -268,17 +268,7 @@ func Run(parent context.Context, c Config, name, prompt string, onText func(stri
 	// only the exact ID created by this run, with a fresh cleanup deadline.
 	var cleanupErr error
 	if waitErr != nil || readErr != nil {
-		if raw, e := os.ReadFile(cidfile); e == nil && containerID.MatchString(strings.TrimSpace(string(raw))) {
-			cleanCtx, stop := context.WithTimeout(context.Background(), 10*time.Second)
-			cleanup := exec.CommandContext(cleanCtx, "docker", "--host", "unix://"+c.Socket, "rm", "-f", strings.TrimSpace(string(raw)))
-			cleanup.Env = env
-			if err := cleanup.Run(); err != nil {
-				// --rm may have already removed it. Do not claim cleanup when
-				// the daemon could not confirm removal.
-				cleanupErr = errors.New("confirme a remoção do container de piloto: " + name)
-			}
-			stop()
-		}
+		cleanupErr = cleanupPilotContainer(c, name, cidfile, env)
 	}
 	if ctx.Err() != nil {
 		return result, errors.Join(ctx.Err(), cleanupErr)
@@ -290,4 +280,24 @@ func Run(parent context.Context, c Config, name, prompt string, onText func(stri
 		return result, errors.Join(fmt.Errorf("processo Docker/Codex falhou: %w", waitErr), cleanupErr)
 	}
 	return result, nil
+}
+
+// On an unsuccessful run a missing or invalid cidfile is not evidence of
+// cleanup. Never attempt to remove a container by name or an unverified ID.
+func cleanupPilotContainer(c Config, name, cidfile string, env []string) error {
+	raw, err := os.ReadFile(cidfile)
+	id := strings.TrimSpace(string(raw))
+	if err != nil || !containerID.MatchString(id) {
+		return errors.New("não foi possível confirmar a identidade ou remoção do container de piloto: " + name)
+	}
+	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+	defer stop()
+	cleanup := exec.CommandContext(ctx, "docker", "--host", "unix://"+c.Socket, "rm", "-f", id)
+	cleanup.Env = env
+	if err := cleanup.Run(); err != nil {
+		// --rm may have already removed it. Do not claim cleanup when
+		// the daemon could not confirm removal.
+		return errors.New("confirme a remoção do container de piloto: " + name)
+	}
+	return nil
 }
