@@ -10,6 +10,9 @@ Conseguir explicar, demonstrar e evoluir o Cockpit: de uma demanda recebida
 pelo Copy até a execução isolada, evidências, aceite humano e acompanhamento
 do projeto. A interface azul apresenta estado real, não progresso simulado.
 
+A [revisão técnica e arquitetural](cockpit-architecture-review.md) detalha o fluxo real,
+a matriz de capacidades, riscos e os critérios de evolução.
+
 ## Mapa de leitura do código (primeira passagem)
 
 | Conceito | Código real | O que estudar e demonstrar |
