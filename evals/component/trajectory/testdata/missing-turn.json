@@ -1,0 +1,6 @@
+{
+  "id": "TRAJ-003-missing-turn",
+  "conversation": {"id": "synthetic-conversation", "turns": [{"id": "turn-1"}]},
+  "turn_id": "nonexistent",
+  "want_error": true
+}
