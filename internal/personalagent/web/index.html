@@ -4,15 +4,41 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="cockpit-token" content="__COCKPIT_TOKEN__" />
+    <meta name="cockpit-revision" content="__COCKPIT_REVISION__" />
     <meta name="theme-color" content="#101311" />
     <title>Cockpit · Personal Agent</title>
     <link rel="stylesheet" href="./app.css" />
     <script src="./markdown.js" defer></script>
     <script src="./interaction.js" defer></script>
+    <link rel="stylesheet" href="./operations.css" />
+    <script src="./operations.js" defer></script>
+    <script src="./voice.js" defer></script>
     <script src="./app.js" defer></script>
   </head>
   <body>
     <div class="app-shell">
+      <nav class="ops-navigation" hidden aria-label="Operações">
+        <div class="ops-brand"><span aria-hidden="true">C</span> Cockpit</div>
+        <p class="ops-caption">OPERATIONS CENTER</p>
+        <div id="ops-menu"></div>
+        <div class="ops-nav-footer">
+          <button id="ops-legacy" type="button">Conversas e configuração</button>
+          <small>Local-first · MVP em construção</small>
+        </div>
+      </nav>
+      <section class="ops-content" hidden aria-label="Visão operacional">
+        <header class="ops-top">
+          <div><small id="ops-crumb">Operações / Visão geral</small><strong id="ops-project-name">Todos os projetos</strong></div>
+          <div class="ops-actions">
+            <label class="ops-visually-hidden" for="ops-project">Projeto</label>
+            <select id="ops-project"><option value="">Todos os projetos</option></select>
+            <button id="ops-refresh" type="button">Atualizar</button>
+            <button id="ops-assistant-toggle" type="button" aria-expanded="true" aria-controls="ops-chat-panel">Copy</button>
+          </div>
+        </header>
+        <p id="ops-sync" role="status" class="ops-sync">Carregando estado local…</p>
+        <div id="ops-view"></div>
+      </section>
       <aside class="sidebar">
         <div class="brand-row">
           <div class="brand-mark">C</div>
@@ -22,6 +48,7 @@
           </div>
           <span class="local-indicator" title="Executando somente nesta máquina"></span>
         </div>
+        <button class="new-chat" id="ops-return" type="button">Visão operacional</button>
         <button class="new-chat" id="new-chat"><span>＋</span> Nova conversa</button>
         <button class="new-chat assistant-chat-button" id="assistant-chat" type="button"><span>✦</span> Assistente Cockpit</button>
         <div class="section-header">
@@ -49,7 +76,20 @@
         </div>
       </aside>
 
-      <main class="main-panel">
+      <main class="main-panel" id="ops-chat-panel">
+        <div class="ops-assistant-head" hidden>
+          <div class="ops-copy-title"><strong>Copy</strong><small id="ops-copy-scope">Todos os projetos</small><small id="ops-copy-context" hidden></small></div>
+          <div class="ops-actions">
+            <button id="ops-copy-history" type="button" title="Histórico e detalhes das sessões do Copy">Histórico</button>
+            <button id="ops-new-assistant" type="button" title="Iniciar nova conversa">Nova</button>
+            <button id="ops-expand-assistant" type="button" aria-pressed="false" title="Ampliar conversa">Ampliar</button>
+            <button id="ops-close-assistant" type="button" title="Recolher conversa">Recolher</button>
+          </div>
+        </div>
+        <div id="ops-copy-notice" class="ops-copy-notice" hidden>
+          <div role="status"><strong>Atualização</strong><span id="ops-copy-notice-text"></span></div>
+          <button id="ops-copy-notice-open" type="button">Ver</button><button id="ops-copy-notice-dismiss" type="button" aria-label="Dispensar atualização">×</button>
+        </div>
         <header class="topbar">
           <div class="topbar-left">
             <div class="workspace-label"><span class="workspace-dot"></span><span id="workspace">Carregando workspace…</span></div>
@@ -92,6 +132,8 @@
             <div id="drop-overlay" class="drop-overlay hidden" role="status">Solte arquivos ou imagens para anexar à conversa</div>
             <textarea id="message-input" rows="1" placeholder="Mensagem para o agente…" aria-label="Mensagem"></textarea>
             <div id="attachment-list" class="attachment-list" aria-live="polite"></div>
+            <div id="voice-status" class="voice-status hidden" role="status" aria-live="polite"></div>
+            <div id="voice-preview" class="voice-preview hidden" aria-label="Prévia da transcrição"></div>
             <div class="composer-tools">
               <div class="composer-controls">
                 <input id="file-input" type="file" accept=".c,.cc,.css,.csv,.go,.h,.html,.java,.js,.json,.jsx,.log,.md,.py,.rs,.sh,.sql,.text,.toml,.ts,.tsx,.txt,.xml,.yaml,.yml,image/png,image/jpeg,image/webp,image/gif" multiple hidden />
@@ -133,7 +175,11 @@
               </div>
               <div class="composer-hint"><kbd>Ctrl + V</kbd> colar imagem · <kbd>Enter</kbd> enviar · <kbd>Shift + Enter</kbd> nova linha</div>
               <div class="composer-actions">
-                <button id="voice-input" class="tool-button icon-tool voice-button" type="button" title="Ditado pelo reconhecimento de voz do navegador" aria-label="Ditado por voz">♩</button>
+                <button id="voice-cancel" class="tool-button hidden" type="button" title="Descartar gravação">Descartar</button>
+                <button id="voice-input" class="tool-button icon-tool voice-button" type="button" title="Ditar mensagem com AWS Transcribe" aria-label="Ditar mensagem" aria-pressed="false">
+                  <svg class="voice-mic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg>
+                  <svg class="voice-stop" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>
+                </button>
                 <button id="cancel-turn" class="cancel-button hidden" title="Cancelar execução">■ Cancelar</button>
                 <button id="send-message" class="send-button" title="Enviar mensagem" aria-label="Enviar mensagem">↑</button>
               </div>

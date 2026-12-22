@@ -101,6 +101,10 @@ func TestManagerDeploy(t *testing.T) {
 }
 
 func TestManagerDeploy_HomeWorkspace(t *testing.T) {
+	// Never deploy test rules into the operator's real home directory.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	tmpProjectDir := t.TempDir()
 
 	config := &ProvidersConfig{
@@ -132,11 +136,7 @@ func TestManagerDeploy_HomeWorkspace(t *testing.T) {
 		t.Fatalf("Deploy failed: %v", err)
 	}
 
-	home, _ := os.UserHomeDir()
 	targetFile := filepath.Join(home, ".mock", "test_rules.md")
-
-	// We just ensure it doesn't fail. Clean up immediately to not leave trash in user home.
-	defer os.RemoveAll(filepath.Join(home, ".mock"))
 
 	content, err := os.ReadFile(targetFile)
 	if err != nil {

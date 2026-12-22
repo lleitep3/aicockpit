@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"time"
+
+	"github.com/lleitep3/aicockpit/internal/project"
 )
 
 const CurrentSchemaVersion = 3
@@ -65,24 +67,42 @@ type RoutingConfig struct {
 }
 
 type Project struct {
-	ID              string    `json:"id"`
-	Slug            string    `json:"slug,omitempty"`
-	Name            string    `json:"name"`
-	Description     string    `json:"description,omitempty"`
-	Workspace       string    `json:"workspace,omitempty"`
-	Workspaces      []string  `json:"workspaces,omitempty"`
-	Repositories    []string  `json:"repositories,omitempty"`
-	KnowledgeBases  []string  `json:"knowledge_bases,omitempty"`
-	Tags            []string  `json:"tags,omitempty"`
-	TaskCount       int       `json:"task_count,omitempty"`
-	Instructions    string    `json:"instructions,omitempty"`
-	ProviderID      string    `json:"provider_id,omitempty"`
-	ModelID         string    `json:"model_id,omitempty"`
-	ReasoningEffort string    `json:"reasoning_effort,omitempty"`
-	ApprovalPolicy  string    `json:"approval_policy,omitempty"`
-	RoutingMode     string    `json:"routing_mode,omitempty"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	ID              string        `json:"id"`
+	Slug            string        `json:"slug,omitempty"`
+	Name            string        `json:"name"`
+	Description     string        `json:"description,omitempty"`
+	Workspace       string        `json:"workspace,omitempty"`
+	Workspaces      []string      `json:"workspaces,omitempty"`
+	Repositories    []string      `json:"repositories,omitempty"`
+	KnowledgeBases  []string      `json:"knowledge_bases,omitempty"`
+	Tags            []string      `json:"tags,omitempty"`
+	TaskCount       int           `json:"task_count,omitempty"`
+	Tasks           []ProjectTask `json:"tasks"`
+	Instructions    string        `json:"instructions,omitempty"`
+	ProviderID      string        `json:"provider_id,omitempty"`
+	ModelID         string        `json:"model_id,omitempty"`
+	ReasoningEffort string        `json:"reasoning_effort,omitempty"`
+	ApprovalPolicy  string        `json:"approval_policy,omitempty"`
+	RoutingMode     string        `json:"routing_mode,omitempty"`
+	CreatedAt       time.Time     `json:"created_at"`
+	UpdatedAt       time.Time     `json:"updated_at"`
+}
+
+// ProjectTask is a read-only projection of the canonical project board.
+// It does not imply a workflow run, an active agent, or a linked conversation.
+type ProjectTask struct {
+	Demand *project.DemandPlan `json:"demand,omitempty"`
+	ID          string    `json:"id"`
+	Title       string    `json:"title"`
+	Description string    `json:"description,omitempty"`
+	Status      string    `json:"status"`
+	Assignees   []string  `json:"assignees,omitempty"`
+	Labels      []string  `json:"labels,omitempty"`
+	Repository  string    `json:"repository,omitempty"`
+	IssueNumber int       `json:"issue_number,omitempty"`
+	IssueURL    string    `json:"issue_url,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at,omitempty"`
 }
 
 type ProjectInput struct {
@@ -108,6 +128,8 @@ type Attachment struct {
 }
 
 type Message struct {
+	Origin string `json:"origin,omitempty"`
+	SourceActionID string `json:"source_action_id,omitempty"`
 	ID          string       `json:"id"`
 	TurnID      string       `json:"turn_id"`
 	Role        string       `json:"role"`
@@ -124,6 +146,10 @@ type ExecutionEvent struct {
 }
 
 type Turn struct {
+	ContextUsage *ContextWindowUsage `json:"context_usage,omitempty"`
+	CopyContext *CopyTurnContext `json:"copy_context,omitempty"`
+	AgentID string `json:"agent_id,omitempty"`
+	AgentVersion string `json:"agent_version,omitempty"`
 	ID                      string           `json:"id"`
 	UserMessageID           string           `json:"user_message_id"`
 	AssistantMessageID      string           `json:"assistant_message_id"`
@@ -155,6 +181,13 @@ type Turn struct {
 	Usage                   *Usage           `json:"usage,omitempty"`
 }
 
+// ContextWindowUsage is the last model request's reported token count, not
+// the sum of all requests in the thread. It is an estimate of occupancy.
+type ContextWindowUsage struct {
+	Tokens int64 `json:"tokens"`
+	Window int64 `json:"window"`
+}
+
 type Usage struct {
 	InputTokens  *int64   `json:"input_tokens,omitempty"`
 	OutputTokens *int64   `json:"output_tokens,omitempty"`
@@ -162,6 +195,9 @@ type Usage struct {
 }
 
 type Conversation struct {
+	CopyThreadPending bool `json:"copy_thread_pending,omitempty"`
+	AgentID string `json:"agent_id,omitempty"`
+	AgentVersion string `json:"agent_version,omitempty"`
 	SchemaVersion        int                   `json:"schema_version"`
 	ID                   string                `json:"id"`
 	AssistantMode        bool                  `json:"assistant_mode,omitempty"`
@@ -182,6 +218,8 @@ type Conversation struct {
 }
 
 type ConversationSummary struct {
+	AgentID string `json:"agent_id,omitempty"`
+	AgentVersion string `json:"agent_version,omitempty"`
 	ID                   string    `json:"id"`
 	AssistantMode        bool      `json:"assistant_mode,omitempty"`
 	Archived             bool      `json:"archived,omitempty"`
@@ -210,6 +248,7 @@ type AssistantAction struct {
 }
 
 type AssistantAuditEvent struct {
+	UIReceipt *CopyUIReceipt `json:"ui_receipt,omitempty"`
 	TurnID            string    `json:"turn_id"`
 	Tool              string    `json:"tool"`
 	ConversationID    string    `json:"conversation_id,omitempty"`
@@ -237,6 +276,9 @@ type ApprovalRequest struct {
 }
 
 type RunRequest struct {
+	OnNativeThreadStarting func() error `json:"-"`
+	OnNativeSession func(string) error `json:"-"`
+	DeveloperInstructions string
 	TurnID          string
 	ProviderID      string
 	ModelID         string
@@ -253,6 +295,7 @@ type RunRequest struct {
 }
 
 type RunResult struct {
+	ContextUsage *ContextWindowUsage
 	NativeSessionID string
 	NativeTurnID    string
 	CLIVersion      string

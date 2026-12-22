@@ -1,0 +1,14 @@
+name: copy
+display_name: Copy
+version: "0.4.0"
+description: Supervisor e orquestrador nativo do Cockpit.
+capabilities:
+  - cockpit-state
+  - session-supervision
+  - knowledge-search
+  - demand-management
+  - workflow-planning
+  - operations-view-supervision
+skills:
+  - state-management
+  - kb-search

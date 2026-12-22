@@ -16,6 +16,7 @@ const (
 
 // Task represents a kanban board item
 type Task struct {
+	Demand *DemandPlan `yaml:"demand,omitempty" json:"demand,omitempty"`
 	ID          string    `yaml:"id"`
 	Title       string    `yaml:"title"`
 	Description string    `yaml:"description,omitempty"`
@@ -29,6 +30,43 @@ type Task struct {
 	IssueURL    string    `yaml:"issue_url,omitempty"`
 	CreatedAt   time.Time `yaml:"created_at"`
 	UpdatedAt   time.Time `yaml:"updated_at,omitempty"`
+}
+
+// DemandPlan is part of the canonical board task. A planned stage is not a run.
+type DemandPlan struct {
+	Priority string `yaml:"priority,omitempty" json:"priority,omitempty"`
+	Changes []DemandChange `yaml:"changes,omitempty" json:"changes,omitempty"`
+	WorkflowID           string        `yaml:"workflow_id" json:"workflow_id"`
+	WorkflowVersion      int           `yaml:"workflow_version" json:"workflow_version"`
+	Objective            string        `yaml:"objective" json:"objective"`
+	Deliverable          string        `yaml:"deliverable" json:"deliverable"`
+	AcceptanceCriteria   []string      `yaml:"acceptance_criteria" json:"acceptance_criteria"`
+	Status               string        `yaml:"status" json:"status"`
+	Stages               []DemandStage `yaml:"stages" json:"stages"`
+	SourceConversationID string        `yaml:"source_conversation_id" json:"source_conversation_id"`
+	SourceTurnID         string        `yaml:"source_turn_id" json:"source_turn_id"`
+	StartRequestedAt     *time.Time    `yaml:"start_requested_at,omitempty" json:"start_requested_at,omitempty"`
+	BlockedReason        string        `yaml:"blocked_reason,omitempty" json:"blocked_reason,omitempty"`
+}
+
+// DemandChange is an audit record of a reversible pre-execution edit.
+type DemandChange struct {
+	Operation string `yaml:"operation" json:"operation"`
+	ConversationID string `yaml:"conversation_id" json:"conversation_id"`
+	TurnID string `yaml:"turn_id" json:"turn_id"`
+	At time.Time `yaml:"at" json:"at"`
+	PreviousStatus string `yaml:"previous_status,omitempty" json:"previous_status,omitempty"`
+	PreviousWorkflowID string `yaml:"previous_workflow_id,omitempty" json:"previous_workflow_id,omitempty"`
+	PreviousWorkflowVersion int `yaml:"previous_workflow_version,omitempty" json:"previous_workflow_version,omitempty"`
+}
+
+type DemandStage struct {
+	ID          string   `yaml:"id" json:"id"`
+	Name        string   `yaml:"name" json:"name"`
+	AgentID     string   `yaml:"agent_id" json:"agent_id"`
+	Deliverable string   `yaml:"deliverable" json:"deliverable"`
+	Status      string   `yaml:"status,omitempty" json:"status,omitempty"`
+	SessionIDs  []string `yaml:"session_ids,omitempty" json:"session_ids,omitempty"`
 }
 
 // Link represents an external resource link

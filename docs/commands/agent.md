@@ -9,6 +9,7 @@ cockpit agent
 cockpit agent --workspace ~/projects/my-repo
 cockpit agent --port 43123
 cockpit agent --desktop
+cockpit agent --watch --source ~/projects/aicockpit
 ```
 
 ## Runtime contract
@@ -38,8 +39,11 @@ with the provider CLI; the browser does not receive provider credentials.
 | Flag | Description |
 |---|---|
 | `--workspace` | Workspace available to the agent. Defaults to `~/.cockpit/workspace`. |
-| `--port` | Loopback TCP port. `0` selects an available port. |
+| `--port` | Loopback TCP port (default 8090). `0` selects an available port outside watch mode. |
 | `--desktop` | Open the Electron shell backed by the same Personal Agent runtime. |
+| `--no-open` | Do not open the default browser. |
+| `--watch` | Opt-in local development supervisor; uses a fixed port and an authorized checkout. |
+| `--source` | Source checkout for watch or desktop mode. An explicit checkout overrides the desktop environment path. |
 
 When `--desktop` is used from a source checkout, run `npm ci` in
 `internal/personalagent/desktop`. When using an installed binary, set

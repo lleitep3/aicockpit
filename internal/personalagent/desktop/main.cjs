@@ -48,7 +48,7 @@ async function startApplication() {
 }
 
 function startBackend() {
-  const workspace = defaultWorkspace(app.getPath("home"));
+  const workspace = process.env.COCKPIT_AGENT_WORKSPACE || defaultWorkspace(app.getPath("home"));
   const binaryPath = backendBinaryPath();
   fs.mkdirSync(workspace, { recursive: true, mode: 0o700 });
 
@@ -59,7 +59,7 @@ function startBackend() {
   const preferredPort = process.env.COCKPIT_AGENT_PORT || "0";
   backendProcess = spawn(
     binaryPath,
-    ["agent", "--workspace", workspace, "--port", preferredPort],
+    ["agent", "--no-open", "--workspace", workspace, "--port", preferredPort],
     {
       cwd: workspace,
       env: process.env,

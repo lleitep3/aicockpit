@@ -170,6 +170,8 @@ func (s *Store) ListConversationSummaries() ([]ConversationSummary, error) {
 			return nil, fmt.Errorf("read conversation %s summary: %w", id, err)
 		}
 		var record struct {
+			AgentID string `json:"agent_id"`
+			AgentVersion string `json:"agent_version"`
 			ID                   string    `json:"id"`
 			AssistantMode        bool      `json:"assistant_mode"`
 			Archived             bool      `json:"archived"`
@@ -196,6 +198,8 @@ func (s *Store) ListConversationSummaries() ([]ConversationSummary, error) {
 			parentID = rootID
 		}
 		summary := ConversationSummary{
+			AgentID: record.AgentID,
+			AgentVersion: record.AgentVersion,
 			ID:                   record.ID,
 			AssistantMode:        record.AssistantMode,
 			Archived:             record.Archived,
@@ -432,6 +436,7 @@ func convertCockpitProject(item *project.Project, updatedAt time.Time) Project {
 		KnowledgeBases:  item.Metadata.KnowledgeBases,
 		Tags:            item.Metadata.Tags,
 		TaskCount:       len(item.Metadata.Tasks),
+		Tasks:           projectTaskViews(item.Metadata.Tasks),
 		Instructions:    item.Metadata.Instructions,
 		ProviderID:      item.Metadata.ProviderID,
 		ModelID:         item.Metadata.ModelID,
@@ -534,4 +539,25 @@ func validProjectID(id string) bool {
 		}
 	}
 	return true
+}
+
+func projectTaskViews(tasks []project.Task) []ProjectTask {
+	views := make([]ProjectTask, 0, len(tasks))
+	for _, task := range tasks {
+		views = append(views, ProjectTask{
+			Demand: task.Demand,
+			ID:          task.ID,
+			Title:       task.Title,
+			Description: task.Description,
+			Status:      task.Status,
+			Assignees:   task.Assignees,
+			Labels:      task.Labels,
+			Repository:  task.Repository,
+			IssueNumber: task.IssueNumber,
+			IssueURL:    task.IssueURL,
+			CreatedAt:   task.CreatedAt,
+			UpdatedAt:   task.UpdatedAt,
+		})
+	}
+	return views
 }
