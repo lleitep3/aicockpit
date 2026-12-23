@@ -1126,16 +1126,14 @@ func (s *Service) startTurn(
 	var contextMessageIDs []string
 	if conversation.AssistantMode {
 		copyTools = append(s.tools.Specs(), copyToolSpecs()...)
-		current := copyContextContract(selected, developerInstructions, copyTools, selection.ModelID)
-		copyContext = &current
-		nativeSessionID, transferMode = copyNativeContext(conversation, current)
-		if nativeSessionID == "" && conversation.CopyThreadPending {
-			return "", errors.New("A criação anterior da conversa Codex ficou sem confirmação. Recupere a sessão existente ou solicite explicitamente uma nova; o Copy não criará outra automaticamente.")
+		plan, err := buildCopyContext(conversation, selected, developerInstructions, copyTools, selection.ModelID)
+		if err != nil {
+			return "", err
 		}
-		developerInstructions = copyContextInstructions(developerInstructions, selected, nativeSessionID == "" && len(conversation.Messages) > 0)
-		for _, message := range conversation.Messages {
-			contextMessageIDs = append(contextMessageIDs, message.ID)
-		}
+		copyContext = &plan.Context
+		nativeSessionID, transferMode = plan.NativeSessionID, plan.TransferMode
+		developerInstructions = plan.DeveloperInstructions
+		contextMessageIDs = plan.LocalHistoryMessageIDs
 	} else {
 		nativeSessionID, transferMode, contextMessageIDs, prompt, err = prepareProviderContext(conversation, selection.ProviderID, prompt)
 		if err != nil {

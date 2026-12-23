@@ -67,6 +67,12 @@ func decodeToolArguments(raw json.RawMessage, target any) error {
 	if len(raw) > maximumAssistantToolArgumentBytes {
 		return fmt.Errorf("tool arguments exceed %d bytes", maximumAssistantToolArgumentBytes)
 	}
+	// Every current tool declares an object schema. Reject ambiguous top-level
+	// arguments before decoding into a Go struct (which otherwise accepts null
+	// and silently overwrites duplicate keys, including case-insensitive aliases).
+	if err := validateToolArgumentObject(raw); err != nil {
+		return err
+	}
 	decoder := json.NewDecoder(strings.NewReader(string(raw)))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
@@ -75,6 +81,45 @@ func decodeToolArguments(raw json.RawMessage, target any) error {
 	var trailing any
 	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
 		return errors.New("invalid tool arguments: expected one JSON value")
+	}
+	return nil
+}
+
+func validateToolArgumentObject(raw json.RawMessage) error {
+	decoder := json.NewDecoder(strings.NewReader(string(raw)))
+	opening, err := decoder.Token()
+	if err != nil || opening != json.Delim('{') {
+		return errors.New("invalid tool arguments: expected JSON object")
+	}
+	seen := make(map[string]struct{})
+	for decoder.More() {
+		token, err := decoder.Token()
+		if err != nil {
+			return fmt.Errorf("invalid tool argument key: %w", err)
+		}
+		key, ok := token.(string)
+		if !ok {
+			return errors.New("invalid tool arguments: expected object key")
+		}
+		// Registered argument names are ASCII. Do not allow non-ASCII
+		// case-fold aliases of these names accepted by encoding/json.
+		for _, r := range key {
+			if r > 127 {
+				return errors.New("invalid tool arguments: non-ASCII object key")
+			}
+		}
+		canonical := strings.ToLower(key)
+		if _, exists := seen[canonical]; exists {
+			return errors.New("invalid tool arguments: duplicate object key")
+		}
+		seen[canonical] = struct{}{}
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil {
+			return fmt.Errorf("invalid tool argument value: %w", err)
+		}
+	}
+	if _, err := decoder.Token(); err != nil {
+		return fmt.Errorf("invalid tool arguments object: %w", err)
 	}
 	return nil
 }

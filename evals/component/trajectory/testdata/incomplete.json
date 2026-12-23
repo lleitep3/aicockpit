@@ -1,0 +1,26 @@
+{
+  "id": "TRAJ-002-incomplete-and-unknown-timestamps",
+  "conversation": {
+    "id": "synthetic-conversation",
+    "turns": [{
+      "id": "turn-1",
+      "status": "failed",
+      "events": [
+        {"type": "unknown_time", "item_id": "legacy-1"},
+        {"type": "tool_call", "item_id": "call-1", "occurred_at": "2026-01-01T12:00:01Z"},
+        {"type": "unknown_time", "item_id": "legacy-2"}
+      ]
+    }],
+    "assistant_audit": [
+      {"turn_id": "turn-1", "action_id": "action-1", "status": "rejected", "occurred_at": "2026-01-01T12:00:01Z"}
+    ]
+  },
+  "turn_id": "turn-1",
+  "want_status": "failed",
+  "want_steps": [
+    {"kind": "execution_event", "id": "call-1", "status": "tool_call"},
+    {"kind": "assistant_audit", "id": "action-1", "status": "rejected"},
+    {"kind": "execution_event", "id": "legacy-1", "status": "unknown_time"},
+    {"kind": "execution_event", "id": "legacy-2", "status": "unknown_time"}
+  ]
+}

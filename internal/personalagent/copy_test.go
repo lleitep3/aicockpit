@@ -24,12 +24,12 @@ func TestCopySessionSeparatesIdentityFromUserInput(t *testing.T) {
 	if err != nil || session.AgentID != "copy" || len(session.Messages) != 0 {
 		t.Fatalf("session identity or initial messages invalid: %v", err)
 	}
-	if _, err := service.StartTurn(session.ID, "Quais são as demandas?", nil); err != nil {
+	if _, err := service.StartTurn(session.ID, "Quais são as tarefas?", nil); err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case request := <-adapter.requests:
-		if request.Prompt != "Quais são as demandas?" || !strings.Contains(request.DeveloperInstructions, "Você é Copy") || request.Sandbox != "read-only" {
+		if request.Prompt != "Quais são as tarefas?" || !strings.Contains(request.DeveloperInstructions, "Você é Copy") || request.Sandbox != "read-only" {
 			t.Fatal("instructions and user prompt not separated")
 		}
 		if request.OnNativeThreadStarting == nil || request.OnNativeSession == nil {
@@ -62,7 +62,7 @@ func TestCopySessionSeparatesIdentityFromUserInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved, err := service.Conversation(session.ID)
-	if err != nil || len(saved.Messages) != 2 || saved.Messages[0].Content != "Quais são as demandas?" || saved.Turns[0].AgentID != "copy" {
+	if err != nil || len(saved.Messages) != 2 || saved.Messages[0].Content != "Quais são as tarefas?" || saved.Turns[0].AgentID != "copy" {
 		t.Fatalf("saved session violates message contract: %v", err)
 	}
 }

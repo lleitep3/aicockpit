@@ -2,6 +2,7 @@ package personalagent
 
 import (
 	"errors"
+	"sort"
 	"time"
 )
 
@@ -72,6 +73,19 @@ func BuildTrajectory(conversation Conversation, turnID string) (Trajectory, erro
 				OccurredAt: audit.OccurredAt, Audit: &audit,
 			})
 		}
+		// Merge the two event sources chronologically. Missing timestamps are
+		// unknown, not ancient events; leave them at the end in source order.
+		// Equal timestamps retain projection order, not inferred causality.
+		sort.SliceStable(trajectory.Steps, func(i, j int) bool {
+			a, b := trajectory.Steps[i].OccurredAt, trajectory.Steps[j].OccurredAt
+			if a.IsZero() {
+				return false
+			}
+			if b.IsZero() {
+				return true
+			}
+			return a.Before(b)
+		})
 		return trajectory, nil
 	}
 	return Trajectory{}, errors.New("turn was not found")

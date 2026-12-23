@@ -1,6 +1,7 @@
 package personalagent
 
 import (
+	"bytes"
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
@@ -25,10 +26,10 @@ const maximumRequestBodyBytes = 10 << 20
 var agentBuildRevision = "local"
 
 type HTTPHandler struct {
-	service *Service
-	token   string
-	host    string
-	origin  string
+	service    *Service
+	token      string
+	host       string
+	origin     string
 	transcribe *transcription.Issuer
 }
 
@@ -37,7 +38,7 @@ func NewHTTPHandler(service *Service, token, host string) http.Handler {
 	assets, _ := fs.Sub(webAssets, "web")
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handler.serveIndex)
-	mux.HandleFunc("/healthz",handler.health)
+	mux.HandleFunc("/healthz", handler.health)
 	mux.Handle("/app.css", http.FileServer(http.FS(assets)))
 	mux.Handle("/markdown.js", http.FileServer(http.FS(assets)))
 	mux.Handle("/interaction.js", http.FileServer(http.FS(assets)))
@@ -62,7 +63,7 @@ func (h *HTTPHandler) serveIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page := strings.Replace(string(data), "__COCKPIT_TOKEN__", h.token, 1)
-	page = strings.Replace(page,"__COCKPIT_REVISION__",agentBuildRevision,1)
+	page = strings.Replace(page, "__COCKPIT_REVISION__", agentBuildRevision, 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.WriteString(w, page)
@@ -176,19 +177,21 @@ func (h *HTTPHandler) assistant(w http.ResponseWriter, r *http.Request, parts []
 			var request struct {
 				ModelID         string `json:"model_id"`
 				ReasoningEffort string `json:"reasoning_effort"`
-				NewSession bool `json:"new_session"`
+				NewSession      bool   `json:"new_session"`
 			}
 			if !decodeBody(w, r, &request) {
 				return
 			}
-			session, created, err := h.service.OpenAssistantSession(r.Context(), request.ModelID, request.ReasoningEffort,request.NewSession)
+			session, created, err := h.service.OpenAssistantSession(r.Context(), request.ModelID, request.ReasoningEffort, request.NewSession)
 			if err != nil {
 				writeError(w, http.StatusBadRequest, "assistant_session_create_failed", err.Error())
 				return
 			}
-			status:=http.StatusOK
-			if created {status=http.StatusCreated}
-			writeJSON(w,status,session)
+			status := http.StatusOK
+			if created {
+				status = http.StatusCreated
+			}
+			writeJSON(w, status, session)
 		default:
 			methodNotAllowed(w)
 		}
@@ -210,9 +213,9 @@ func (h *HTTPHandler) assistant(w http.ResponseWriter, r *http.Request, parts []
 	}
 	if len(parts) == 3 && parts[2] == "messages" && r.Method == http.MethodPost {
 		var request struct {
-			Content     string       `json:"content"`
-			Attachments []Attachment `json:"attachments"`
-			Context CopyContextInput `json:"context"`
+			Content     string           `json:"content"`
+			Attachments []Attachment     `json:"attachments"`
+			Context     CopyContextInput `json:"context"`
 		}
 		if !decodeBody(w, r, &request) {
 			return
@@ -225,11 +228,17 @@ func (h *HTTPHandler) assistant(w http.ResponseWriter, r *http.Request, parts []
 		writeJSON(w, http.StatusAccepted, map[string]string{"turn_id": turnID})
 		return
 	}
-	if len(parts)==5 && parts[2]=="turns" && parts[4]=="ui-receipt" && r.Method==http.MethodPost {
+	if len(parts) == 5 && parts[2] == "turns" && parts[4] == "ui-receipt" && r.Method == http.MethodPost {
 		var receipt CopyUIReceipt
-		if !decodeBody(w,r,&receipt){return}
-		if err:=h.service.AcknowledgeCopyView(sessionID,parts[3],receipt);err!=nil{writeError(w,http.StatusConflict,"ui_receipt_rejected",err.Error());return}
-		writeJSON(w,http.StatusAccepted,map[string]string{"status":"received"});return
+		if !decodeBody(w, r, &receipt) {
+			return
+		}
+		if err := h.service.AcknowledgeCopyView(sessionID, parts[3], receipt); err != nil {
+			writeError(w, http.StatusConflict, "ui_receipt_rejected", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusAccepted, map[string]string{"status": "received"})
+		return
 	}
 	if len(parts) == 5 && parts[2] == "turns" && parts[4] == "events" && r.Method == http.MethodGet {
 		h.streamTurn(w, r, sessionID, parts[3])
@@ -617,7 +626,12 @@ func isMutation(method string) bool {
 }
 
 func decodeBody(w http.ResponseWriter, r *http.Request, target any) bool {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maximumRequestBodyBytes))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maximumRequestBodyBytes))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
+		return false
+	}
+	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
@@ -628,7 +642,62 @@ func decodeBody(w http.ResponseWriter, r *http.Request, target any) bool {
 		writeError(w, http.StatusBadRequest, "invalid_request", "Request body must contain one JSON value.")
 		return false
 	}
+	// Go's struct decoder accepts null and silently overwrites duplicate
+	// fields (even aliases with different case). Requests must describe one
+	// unambiguous object, including every nested object.
+	if err := validateRequestObject(body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
+		return false
+	}
 	return true
+}
+
+func validateRequestObject(raw []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	token, err := decoder.Token()
+	if err != nil || token != json.Delim('{') {
+		return errors.New("request body must contain a JSON object")
+	}
+	return validateRequestContainer(decoder, json.Delim('{'))
+}
+
+func validateRequestContainer(decoder *json.Decoder, opening json.Delim) error {
+	seen := make(map[string]struct{})
+	for decoder.More() {
+		if opening == '{' {
+			keyToken, err := decoder.Token()
+			if err != nil {
+				return err
+			}
+			key, ok := keyToken.(string)
+			if !ok {
+				return errors.New("request object key must be a string")
+			}
+			// All API request field names are ASCII. Reject Unicode aliases
+			// that encoding/json might otherwise case-fold to these names.
+			for _, r := range key {
+				if r > 127 {
+					return errors.New("request object contains a non-ASCII key")
+				}
+			}
+			key = strings.ToLower(key)
+			if _, exists := seen[key]; exists {
+				return errors.New("request object contains a duplicate key")
+			}
+			seen[key] = struct{}{}
+		}
+		value, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		if delim, ok := value.(json.Delim); ok {
+			if err := validateRequestContainer(decoder, delim); err != nil {
+				return err
+			}
+		}
+	}
+	_, err := decoder.Token()
+	return err
 }
 
 func writeSSE(w io.Writer, event TurnEvent) bool {
@@ -684,14 +753,17 @@ func (h *HTTPHandler) transcription(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, session)
 }
 
-func (h *HTTPHandler) health(w http.ResponseWriter,r *http.Request){
-	if r.Method!=http.MethodGet{methodNotAllowed(w);return}
-	w.Header().Set("Cache-Control","no-store")
-	active:=0
-	if h.service!=nil{
+func (h *HTTPHandler) health(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	active := 0
+	if h.service != nil {
 		h.service.mu.Lock()
-		active=len(h.service.active)
+		active = len(h.service.active)
 		h.service.mu.Unlock()
 	}
-	writeJSON(w,http.StatusOK,map[string]any{"service":"cockpit-agent","status":"ok","revision":agentBuildRevision,"active_turns":active})
+	writeJSON(w, http.StatusOK, map[string]any{"service": "cockpit-agent", "status": "ok", "revision": agentBuildRevision, "active_turns": active})
 }

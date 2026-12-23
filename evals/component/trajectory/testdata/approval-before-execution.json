@@ -1,0 +1,25 @@
+{
+  "id": "TRAJ-001-approval-before-execution",
+  "conversation": {
+    "id": "synthetic-conversation",
+    "turns": [{
+      "id": "turn-1",
+      "status": "completed",
+      "events": [
+        {"type": "tool_call", "item_id": "call-1", "occurred_at": "2026-01-01T12:00:01Z"},
+        {"type": "tool_result", "item_id": "call-1", "occurred_at": "2026-01-01T12:00:03Z"}
+      ]
+    }],
+    "assistant_audit": [
+      {"turn_id": "turn-2", "action_id": "unrelated", "status": "approved", "occurred_at": "2026-01-01T12:00:00Z"},
+      {"turn_id": "turn-1", "action_id": "action-1", "status": "approved", "occurred_at": "2026-01-01T12:00:02Z"}
+    ]
+  },
+  "turn_id": "turn-1",
+  "want_status": "completed",
+  "want_steps": [
+    {"kind": "execution_event", "id": "call-1", "status": "tool_call"},
+    {"kind": "assistant_audit", "id": "action-1", "status": "approved"},
+    {"kind": "execution_event", "id": "call-1", "status": "tool_result"}
+  ]
+}

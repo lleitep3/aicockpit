@@ -9,12 +9,12 @@ import (
 
 func TestCopyDemandPersistsPlan(t *testing.T) {
 	service, _ := newAssistantTestService(t, "get_cockpit_state", "{}")
-	if err := service.store.SaveProject(Project{ID:"demo", Name:"Demo", CreatedAt:time.Now().UTC()}); err != nil {
+	if err := service.store.SaveProject(Project{ID: "demo", Name: "Demo", CreatedAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	args := json.RawMessage(`{"project_id":"demo","title":"Corrigir login","objective":"Corrigir erro","deliverable":"Correção validada","workflow_id":"bugfix","acceptance_criteria":["Sem regressão"]}`)
 	ctx := context.Background()
-	result, err := service.executeCopyTool(ctx,"copy-session","turn-1","create_demand",args)
+	result, err := service.executeCopyTool(ctx, "copy-session", "turn-1", "create_demand", args)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,18 +22,18 @@ func TestCopyDemandPersistsPlan(t *testing.T) {
 	if err := json.Unmarshal([]byte(result), &task); err != nil || task.Demand == nil || task.Demand.Status != "planned" || len(task.Demand.Stages) != 6 || task.Demand.Stages[4].ID != "monitoring" {
 		t.Fatalf("task=%+v, err=%v", task, err)
 	}
-	if _, err := service.executeCopyTool(ctx,"copy-session","turn-1","create_demand",args); err != nil {
+	if _, err := service.executeCopyTool(ctx, "copy-session", "turn-1", "create_demand", args); err != nil {
 		t.Fatal(err)
 	}
 	p, err := service.Project("demo")
 	if err != nil || len(p.Tasks) != 1 {
 		t.Fatalf("project=%+v, err=%v", p, err)
 	}
-	start, err := json.Marshal(copyStartInput{ProjectID:"demo", TaskID:task.ID})
+	start, err := json.Marshal(copyStartInput{ProjectID: "demo", TaskID: task.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err = service.executeCopyTool(ctx,"copy-session","turn-1","request_workflow_start",start)
+	result, err = service.executeCopyTool(ctx, "copy-session", "turn-1", "request_workflow_start", start)
 	if err != nil {
 		t.Fatal(err)
 	}

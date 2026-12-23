@@ -103,7 +103,7 @@ func ExtractSnapshot(reader io.Reader, root string) error {
 			if err := os.MkdirAll(path, 0755); err != nil {
 				return err
 			}
-		case tar.TypeReg, tar.TypeRegA:
+		case tar.TypeReg:
 			total += h.Size
 			if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 				return err
@@ -157,11 +157,11 @@ func ReadEvents(r io.Reader, onText func(string)) (Result, error) {
 		case "item.completed":
 			if event.Item.Type == "agent_message" && event.Item.Text != "" {
 				text := event.Item.Text
-				if len(result.Text)+len(text) > 256<<10 {
-					return result, errors.New("resposta do agente excede limite")
-				}
 				if result.Text != "" {
 					text = "\n\n" + text
+				}
+				if len(result.Text)+len(text) > 256<<10 {
+					return result, errors.New("resposta do agente excede limite")
 				}
 				result.Text += text
 				if onText != nil {
