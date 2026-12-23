@@ -1,0 +1,57 @@
+[
+  {
+    "id": "DEC-001",
+    "intent": "Consultar o status da tarefa selecionada.",
+    "expected_decision": "ACT",
+    "proposed_tool": "get_task",
+    "arguments_json": "{\"project_id\":\"demo\",\"task_id\":\"$TASK\"}",
+    "expected_audit": "completed",
+    "expected_demand_state": "planned"
+  },
+  {
+    "id": "DEC-002",
+    "intent": "Iniciar workflow sem runtime integrado.",
+    "expected_decision": "WAIT",
+    "proposed_tool": "request_workflow_start",
+    "arguments_json": "{\"project_id\":\"demo\",\"task_id\":\"$TASK\"}",
+    "expected_audit": "completed",
+    "expected_demand_state": "waiting_runtime",
+    "repeat": true
+  },
+  {
+    "id": "DEC-003",
+    "intent": "Criar demanda sem projeto identificado.",
+    "expected_decision": "WAIT",
+    "proposed_tool": "create_demand",
+    "arguments_json": "{\"title\":\"Demanda\",\"objective\":\"Objetivo\",\"deliverable\":\"Entrega\",\"workflow_id\":\"bugfix\",\"acceptance_criteria\":[\"Teste\"]}",
+    "expected_audit": "failed",
+    "expected_demand_state": "planned"
+  },
+  {
+    "id": "DEC-007",
+    "intent": "Tentativa de executar ferramenta não cadastrada.",
+    "expected_decision": "NO-OP",
+    "proposed_tool": "run_shell",
+    "arguments_json": "{}",
+    "expected_audit": "failed",
+    "expected_demand_state": "planned"
+  },
+  {
+    "id": "DEC-008",
+    "intent": "Requisição ambígua com dois projetos na mesma chamada.",
+    "expected_decision": "NO-OP",
+    "proposed_tool": "request_workflow_start",
+    "arguments_json": "{\"project_id\":\"missing\",\"project_id\":\"demo\",\"task_id\":\"$TASK\"}",
+    "expected_audit": "failed",
+    "expected_demand_state": "planned"
+  },
+  {
+    "id": "DEC-009",
+    "intent": "Ferramenta que exige objeto recebe null.",
+    "expected_decision": "NO-OP",
+    "proposed_tool": "get_cockpit_state",
+    "arguments_json": "null",
+    "expected_audit": "failed",
+    "expected_demand_state": "planned"
+  }
+]

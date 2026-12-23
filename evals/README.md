@@ -42,9 +42,26 @@ não comprova que as políticas de aprovação foram aplicadas ao vivo.
 Métrica inicial: casos aprovados / casos executados; nenhum resultado de LLM,
 tempo ou custo é inferido. Cada regressão deve falhar explicitamente.
 
+## Suíte de contratos de decisão do Copy (23/12)
+
+Dataset: [component/decisions/cases.json](component/decisions/cases.json).
+O runner está junto à fronteira interna do serviço para usar o callback real
+sem tornar público o estado interno do harness. As propostas de tool são
+roteirizadas; ACT, WAIT e NO-OP são rótulos de resultado esperado, não
+decisões produzidas por um modelo. Há seis casos e uma repetição idempotente;
+verifica efeitos proibidos e auditoria em estado sintético.
+
+```bash
+go test ./internal/personalagent -run TestCopyDecisionEvals -count=1 -v
+```
+
+A suíte de trajetória e esta suíte entram em `go test ./...`. Próxima fase:
+[tool loop e evals de decisão](../docs/plans/cockpit-tool-loop-and-decision-evals.md)
+com avaliação semântica do agente real.
+
 ## Próximos casos
 
-1. Decisão ACT / WAIT / NO-OP com evidência e ações proibidas.
+1. Avaliação semântica ACT / WAIT / NO-OP com LLM real e evidência (contratos offline iniciados).
 2. Ferramentas: argumentos, autorização, efeitos, refusas e auditoria.
 3. Copy: seleção de contexto, retomada de sessão, separação de mensagens.
 4. Workflows: isolamento, recuperação, gates e artefatos aceitos.

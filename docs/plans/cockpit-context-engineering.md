@@ -140,3 +140,5 @@ A evolução não autoriza merge, execução Docker nem acesso a projetos reais.
 - Personal Agent: 69,8%; global: 83,4%, ainda abaixo do gate de 90%.
 - Nenhuma chamada de LLM ou Docker real. O restante da recuperação de
   cobertura, lint integral e scan continuam pendentes.
+
+Continuação: [Tool loop e evals de decisão](cockpit-tool-loop-and-decision-evals.md).
