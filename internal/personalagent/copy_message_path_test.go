@@ -52,12 +52,23 @@ func TestCopyMessagePathHTTPToAdapterAndSSE(t *testing.T) {
 	if accepted.Code != http.StatusAccepted || json.Unmarshal(accepted.Body.Bytes(), &turn) != nil || turn["turn_id"] == "" {
 		t.Fatalf("accepted: %d %s", accepted.Code, accepted.Body.String())
 	}
+	var requestEvidence CopyContextEvidence
 	select {
 	case request := <-adapter.requests:
 		if request.Prompt != "Qual o status?" || request.Sandbox != "read-only" ||
 			!strings.Contains(request.DeveloperInstructions, `"project_id":"demo"`) ||
 			strings.Contains(request.DeveloperInstructions, "browser_0123456789") {
 			t.Fatal("incorrect separation of prompt and trusted context")
+		}
+		catalog, err := json.Marshal(request.Tools)
+		if err != nil {
+			t.Fatal(err)
+		}
+		requestEvidence = CopyContextEvidence{
+			SchemaVersion:               1,
+			DeveloperInstructionsSHA256: contextDigest([]byte(request.DeveloperInstructions)),
+			ToolCatalogSHA256:           contextDigest(catalog),
+			ToolCount:                   len(request.Tools),
 		}
 	case <-ctx.Done():
 		t.Fatal("adapter request missing")
@@ -72,7 +83,7 @@ func TestCopyMessagePathHTTPToAdapterAndSSE(t *testing.T) {
 	}
 	select {
 	case reply := <-adapter.toolReply:
-		if !strings.Contains(reply, `"project_id":"demo"`) {
+		if !strings.Contains(reply, `"project_id":"demo"`) || strings.Contains(reply, `"evidence":`) {
 			t.Fatalf("unexpected tool result: %s", reply)
 		}
 	case <-ctx.Done():
@@ -88,6 +99,9 @@ func TestCopyMessagePathHTTPToAdapterAndSSE(t *testing.T) {
 		saved.Messages[1].Content != "done" || saved.Turns[0].Status != "completed" ||
 		saved.Turns[0].CopyContext == nil || saved.Turns[0].CopyContext.ProjectID != "demo" {
 		t.Fatalf("saved conversation violates message contract: %+v, %v", saved, err)
+	}
+	if e := saved.Turns[0].CopyContext.Evidence; e == nil || *e != requestEvidence {
+		t.Fatalf("persisted context evidence does not match RunRequest: %+v", e)
 	}
 	reopened := call(http.MethodPost, "/assistant/sessions", `{"model_id":"model-fast"}`)
 	var same Conversation

@@ -136,7 +136,17 @@ func (s *Service) executeCopyTool(ctx context.Context, assistantID, turnID, name
 		c,err := s.Conversation(assistantID)
 		if err != nil { return "",err }
 		for _,turn := range c.Turns {
-			if turn.ID==turnID { return copyJSON(map[string]any{"selection":turn.CopyContext,"runtime_ready":false,"available_tools":copyToolSpecs()}) }
+			if turn.ID == turnID {
+				// The context evidence is diagnostic metadata, not an extra
+				// instruction or input to the model.
+				selection := turn.CopyContext
+				if selection != nil {
+					visible := *selection
+					visible.Evidence = nil
+					selection = &visible
+				}
+				return copyJSON(map[string]any{"selection": selection, "runtime_ready": false, "available_tools": copyToolSpecs()})
+			}
 		}
 		return "",errors.New("current Copy turn not found")
 	case "get_cockpit_state":

@@ -263,3 +263,5 @@ um contrato de contexto testável antes de refatorar o service. Relacionados:
 [trilha de engenharia](cockpit-reference-engineering.md),
 [Agent Harness](agent-harness-evolution.md),
 [Operations Center](operations-center-resumption.md).
+
+Continuação (23/12): [Sessão de Context Engineering e primeira fatia do ContextBuilder](cockpit-context-engineering.md).
