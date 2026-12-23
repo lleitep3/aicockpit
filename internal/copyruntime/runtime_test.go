@@ -220,6 +220,23 @@ func TestEventLimits(t *testing.T) {
 	if _, err := ReadEvents(strings.NewReader(event(strings.Repeat("a", (256<<10)+1))), nil); err == nil {
 		t.Fatal("oversized text accepted")
 	}
+	const limit = 256 << 10
+	first := strings.Repeat("a", limit-3)
+	for _, tc := range []struct {
+		name, second string
+		wantError    bool
+	}{{"exact", "b", false}, {"separator overflow", "bc", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var streamed strings.Builder
+			got, err := ReadEvents(strings.NewReader(event(first)+event(tc.second)+`{"type":"turn.completed"}`+"\n"), func(text string) { streamed.WriteString(text) })
+			if (err != nil) != tc.wantError || got.Text != streamed.String() || len(got.Text) > limit {
+				t.Fatalf("err=%v result len=%d streamed len=%d", err, len(got.Text), streamed.Len())
+			}
+			if tc.wantError && got.Text != first || !tc.wantError && len(got.Text) != limit {
+				t.Fatal("unexpected output boundary")
+			}
+		})
+	}
 	if _, err := ReadEvents(strings.NewReader(strings.Repeat("a", (1<<20)+1)), nil); err == nil {
 		t.Fatal("oversized event accepted")
 	}

@@ -91,18 +91,18 @@ type Project struct {
 // ProjectTask is a read-only projection of the canonical project board.
 // It does not imply a workflow run, an active agent, or a linked conversation.
 type ProjectTask struct {
-	Demand *project.DemandPlan `json:"demand,omitempty"`
-	ID          string    `json:"id"`
-	Title       string    `json:"title"`
-	Description string    `json:"description,omitempty"`
-	Status      string    `json:"status"`
-	Assignees   []string  `json:"assignees,omitempty"`
-	Labels      []string  `json:"labels,omitempty"`
-	Repository  string    `json:"repository,omitempty"`
-	IssueNumber int       `json:"issue_number,omitempty"`
-	IssueURL    string    `json:"issue_url,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at,omitempty"`
+	Demand      *project.DemandPlan `json:"demand,omitempty"`
+	ID          string              `json:"id"`
+	Title       string              `json:"title"`
+	Description string              `json:"description,omitempty"`
+	Status      string              `json:"status"`
+	Assignees   []string            `json:"assignees,omitempty"`
+	Labels      []string            `json:"labels,omitempty"`
+	Repository  string              `json:"repository,omitempty"`
+	IssueNumber int                 `json:"issue_number,omitempty"`
+	IssueURL    string              `json:"issue_url,omitempty"`
+	CreatedAt   time.Time           `json:"created_at"`
+	UpdatedAt   time.Time           `json:"updated_at,omitempty"`
 }
 
 type ProjectInput struct {
@@ -128,14 +128,14 @@ type Attachment struct {
 }
 
 type Message struct {
-	Origin string `json:"origin,omitempty"`
-	SourceActionID string `json:"source_action_id,omitempty"`
-	ID          string       `json:"id"`
-	TurnID      string       `json:"turn_id"`
-	Role        string       `json:"role"`
-	Content     string       `json:"content"`
-	Attachments []Attachment `json:"attachments,omitempty"`
-	CreatedAt   time.Time    `json:"created_at"`
+	Origin         string       `json:"origin,omitempty"`
+	SourceActionID string       `json:"source_action_id,omitempty"`
+	ID             string       `json:"id"`
+	TurnID         string       `json:"turn_id"`
+	Role           string       `json:"role"`
+	Content        string       `json:"content"`
+	Attachments    []Attachment `json:"attachments,omitempty"`
+	CreatedAt      time.Time    `json:"created_at"`
 }
 
 type ExecutionEvent struct {
@@ -146,39 +146,39 @@ type ExecutionEvent struct {
 }
 
 type Turn struct {
-	ContextUsage *ContextWindowUsage `json:"context_usage,omitempty"`
-	CopyContext *CopyTurnContext `json:"copy_context,omitempty"`
-	AgentID string `json:"agent_id,omitempty"`
-	AgentVersion string `json:"agent_version,omitempty"`
-	ID                      string           `json:"id"`
-	UserMessageID           string           `json:"user_message_id"`
-	AssistantMessageID      string           `json:"assistant_message_id"`
-	ProviderID              string           `json:"provider_id"`
-	ModelID                 string           `json:"model_id"`
-	ReasoningEffort         string           `json:"reasoning_effort,omitempty"`
-	RoutingMode             string           `json:"routing_mode"`
-	TaskClass               string           `json:"task_class,omitempty"`
-	RouteReason             string           `json:"route_reason,omitempty"`
-	CatalogSource           string           `json:"catalog_source"`
-	CatalogDiscoveredAt     time.Time        `json:"catalog_discovered_at"`
-	RuntimeVersion          string           `json:"runtime_version"`
-	AdapterVersion          string           `json:"adapter_version"`
-	CLIVersion              string           `json:"cli_version,omitempty"`
-	NativeSessionID         string           `json:"native_session_id,omitempty"`
-	NativeTurnID            string           `json:"native_turn_id,omitempty"`
-	Workspace               string           `json:"workspace"`
-	Sandbox                 string           `json:"sandbox"`
-	ApprovalPolicy          string           `json:"approval_policy"`
-	ContextTransferMode     string           `json:"context_transfer_mode"`
-	ContextSourceMessageIDs []string         `json:"context_source_message_ids,omitempty"`
-	StartedAt               time.Time        `json:"started_at"`
-	CompletedAt             *time.Time       `json:"completed_at,omitempty"`
-	DurationMS              int64            `json:"duration_ms,omitempty"`
-	Status                  string           `json:"status"`
-	ExitCode                *int             `json:"exit_code,omitempty"`
-	Error                   string           `json:"error,omitempty"`
-	Events                  []ExecutionEvent `json:"events,omitempty"`
-	Usage                   *Usage           `json:"usage,omitempty"`
+	ContextUsage            *ContextWindowUsage `json:"context_usage,omitempty"`
+	CopyContext             *CopyTurnContext    `json:"copy_context,omitempty"`
+	AgentID                 string              `json:"agent_id,omitempty"`
+	AgentVersion            string              `json:"agent_version,omitempty"`
+	ID                      string              `json:"id"`
+	UserMessageID           string              `json:"user_message_id"`
+	AssistantMessageID      string              `json:"assistant_message_id"`
+	ProviderID              string              `json:"provider_id"`
+	ModelID                 string              `json:"model_id"`
+	ReasoningEffort         string              `json:"reasoning_effort,omitempty"`
+	RoutingMode             string              `json:"routing_mode"`
+	TaskClass               string              `json:"task_class,omitempty"`
+	RouteReason             string              `json:"route_reason,omitempty"`
+	CatalogSource           string              `json:"catalog_source"`
+	CatalogDiscoveredAt     time.Time           `json:"catalog_discovered_at"`
+	RuntimeVersion          string              `json:"runtime_version"`
+	AdapterVersion          string              `json:"adapter_version"`
+	CLIVersion              string              `json:"cli_version,omitempty"`
+	NativeSessionID         string              `json:"native_session_id,omitempty"`
+	NativeTurnID            string              `json:"native_turn_id,omitempty"`
+	Workspace               string              `json:"workspace"`
+	Sandbox                 string              `json:"sandbox"`
+	ApprovalPolicy          string              `json:"approval_policy"`
+	ContextTransferMode     string              `json:"context_transfer_mode"`
+	ContextSourceMessageIDs []string            `json:"context_source_message_ids,omitempty"`
+	StartedAt               time.Time           `json:"started_at"`
+	CompletedAt             *time.Time          `json:"completed_at,omitempty"`
+	DurationMS              int64               `json:"duration_ms,omitempty"`
+	Status                  string              `json:"status"`
+	ExitCode                *int                `json:"exit_code,omitempty"`
+	Error                   string              `json:"error,omitempty"`
+	Events                  []ExecutionEvent    `json:"events,omitempty"`
+	Usage                   *Usage              `json:"usage,omitempty"`
 }
 
 // ContextWindowUsage is the last model request's reported token count, not
@@ -195,9 +195,9 @@ type Usage struct {
 }
 
 type Conversation struct {
-	CopyThreadPending bool `json:"copy_thread_pending,omitempty"`
-	AgentID string `json:"agent_id,omitempty"`
-	AgentVersion string `json:"agent_version,omitempty"`
+	CopyThreadPending    bool                  `json:"copy_thread_pending,omitempty"`
+	AgentID              string                `json:"agent_id,omitempty"`
+	AgentVersion         string                `json:"agent_version,omitempty"`
 	SchemaVersion        int                   `json:"schema_version"`
 	ID                   string                `json:"id"`
 	AssistantMode        bool                  `json:"assistant_mode,omitempty"`
@@ -218,8 +218,8 @@ type Conversation struct {
 }
 
 type ConversationSummary struct {
-	AgentID string `json:"agent_id,omitempty"`
-	AgentVersion string `json:"agent_version,omitempty"`
+	AgentID              string    `json:"agent_id,omitempty"`
+	AgentVersion         string    `json:"agent_version,omitempty"`
 	ID                   string    `json:"id"`
 	AssistantMode        bool      `json:"assistant_mode,omitempty"`
 	Archived             bool      `json:"archived,omitempty"`
@@ -248,18 +248,18 @@ type AssistantAction struct {
 }
 
 type AssistantAuditEvent struct {
-	UIReceipt *CopyUIReceipt `json:"ui_receipt,omitempty"`
-	TurnID            string    `json:"turn_id"`
-	Tool              string    `json:"tool"`
-	ConversationID    string    `json:"conversation_id,omitempty"`
-	ActionID          string    `json:"action_id,omitempty"`
-	PayloadHash       string    `json:"payload_hash,omitempty"`
-	MessageIDs        []string  `json:"message_ids,omitempty"`
-	DestinationTurnID string    `json:"destination_turn_id,omitempty"`
-	DurationMS        int64     `json:"duration_ms,omitempty"`
-	Error             string    `json:"error,omitempty"`
-	Status            string    `json:"status"`
-	OccurredAt        time.Time `json:"occurred_at"`
+	UIReceipt         *CopyUIReceipt `json:"ui_receipt,omitempty"`
+	TurnID            string         `json:"turn_id"`
+	Tool              string         `json:"tool"`
+	ConversationID    string         `json:"conversation_id,omitempty"`
+	ActionID          string         `json:"action_id,omitempty"`
+	PayloadHash       string         `json:"payload_hash,omitempty"`
+	MessageIDs        []string       `json:"message_ids,omitempty"`
+	DestinationTurnID string         `json:"destination_turn_id,omitempty"`
+	DurationMS        int64          `json:"duration_ms,omitempty"`
+	Error             string         `json:"error,omitempty"`
+	Status            string         `json:"status"`
+	OccurredAt        time.Time      `json:"occurred_at"`
 }
 
 type TurnEvent struct {
@@ -276,26 +276,26 @@ type ApprovalRequest struct {
 }
 
 type RunRequest struct {
-	OnNativeThreadStarting func() error `json:"-"`
-	OnNativeSession func(string) error `json:"-"`
-	DeveloperInstructions string
-	TurnID          string
-	ProviderID      string
-	ModelID         string
-	ReasoningEffort string
-	ApprovalPolicy  string
-	Sandbox         string
-	Workspace       string
-	NativeSessionID string
-	Prompt          string
-	Attachments     []Attachment
-	Tools           []map[string]any
-	OnToolCall      func(context.Context, string, json.RawMessage) (string, error) `json:"-"`
-	OnStatus        func(string)                                                   `json:"-"`
+	OnNativeThreadStarting func() error       `json:"-"`
+	OnNativeSession        func(string) error `json:"-"`
+	DeveloperInstructions  string
+	TurnID                 string
+	ProviderID             string
+	ModelID                string
+	ReasoningEffort        string
+	ApprovalPolicy         string
+	Sandbox                string
+	Workspace              string
+	NativeSessionID        string
+	Prompt                 string
+	Attachments            []Attachment
+	Tools                  []map[string]any
+	OnToolCall             func(context.Context, string, json.RawMessage) (string, error) `json:"-"`
+	OnStatus               func(string)                                                   `json:"-"`
 }
 
 type RunResult struct {
-	ContextUsage *ContextWindowUsage
+	ContextUsage    *ContextWindowUsage
 	NativeSessionID string
 	NativeTurnID    string
 	CLIVersion      string

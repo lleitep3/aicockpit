@@ -55,7 +55,7 @@ func buildCopyContext(c Conversation, input CopyContextInput, base string, tools
 	}
 	native, mode := copyNativeContext(c, contract)
 	if native == "" && c.CopyThreadPending {
-		return copyContextPlan{}, errors.New("A criação anterior da conversa Codex ficou sem confirmação. Recupere a sessão existente ou solicite explicitamente uma nova; o Copy não criará outra automaticamente.")
+		return copyContextPlan{}, errors.New("a criação anterior da conversa Codex ficou sem confirmação; recupere a sessão existente ou solicite explicitamente uma nova; o Copy não criará outra automaticamente")
 	}
 	recovery := native == "" && len(c.Messages) > 0
 	instructions := copyContextInstructions(base, input, recovery)

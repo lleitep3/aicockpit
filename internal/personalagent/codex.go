@@ -111,8 +111,10 @@ func (a *CodexAdapter) RunTurn(
 			}
 			threadParams["developerInstructions"] = instructions
 		}
-		if request.OnNativeThreadStarting!=nil {
-			if err:=request.OnNativeThreadStarting();err!=nil{return result,err}
+		if request.OnNativeThreadStarting != nil {
+			if err := request.OnNativeThreadStarting(); err != nil {
+				return result, err
+			}
 		}
 		response, err := client.Call(ctx, "thread/start", threadParams)
 		if err != nil {
@@ -124,28 +126,36 @@ func (a *CodexAdapter) RunTurn(
 		}
 	} else {
 		params := map[string]any{
-			"threadId": threadID,
-			"cwd": request.Workspace,
+			"threadId":              threadID,
+			"cwd":                   request.Workspace,
 			"runtimeWorkspaceRoots": []string{request.Workspace},
-			"sandbox": sandbox,
-			"approvalPolicy": approvalPolicy,
+			"sandbox":               sandbox,
+			"approvalPolicy":        approvalPolicy,
 		}
-		if len(request.Tools)>0 && request.DeveloperInstructions!="" {
+		if len(request.Tools) > 0 && request.DeveloperInstructions != "" {
 			params["developerInstructions"] = request.DeveloperInstructions
 		}
 		response, err := client.Call(ctx, "thread/resume", params)
 		if err != nil {
 			return result, fmt.Errorf("resume Codex thread: %w", err)
 		}
-		if request.OnNativeSession!=nil {
-			resumedID,parseErr:=parseThreadID(response)
-			if parseErr!=nil{return result,parseErr}
-			if resumedID!=threadID{return result,errors.New("Codex returned a different thread ID; automatic replacement refused")}
-		} else if resumedID,parseErr:=parseThreadID(response);parseErr==nil {threadID=resumedID}
+		if request.OnNativeSession != nil {
+			resumedID, parseErr := parseThreadID(response)
+			if parseErr != nil {
+				return result, parseErr
+			}
+			if resumedID != threadID {
+				return result, errors.New("Codex returned a different thread ID; automatic replacement refused")
+			}
+		} else if resumedID, parseErr := parseThreadID(response); parseErr == nil {
+			threadID = resumedID
+		}
 	}
 	result.NativeSessionID = threadID
-	if request.OnNativeSession!=nil {
-		if err:=request.OnNativeSession(threadID);err!=nil{return result,fmt.Errorf("persist native conversation: %w",err)}
+	if request.OnNativeSession != nil {
+		if err := request.OnNativeSession(threadID); err != nil {
+			return result, fmt.Errorf("persist native conversation: %w", err)
+		}
 	}
 
 	turnParams := map[string]any{
@@ -192,8 +202,10 @@ func (a *CodexAdapter) RunTurn(
 		if message.Method == "" {
 			continue
 		}
-		if message.Method=="thread/tokenUsage/updated" {
-			if usage:=parseCodexContextUsage(message.Params,threadID,turnID);usage!=nil { result.ContextUsage=usage }
+		if message.Method == "thread/tokenUsage/updated" {
+			if usage := parseCodexContextUsage(message.Params, threadID, turnID); usage != nil {
+				result.ContextUsage = usage
+			}
 			continue
 		}
 		if message.Method == "item/agentMessage/delta" {
@@ -674,15 +686,19 @@ func mustJSON(value any) string {
 	return string(data)
 }
 
-func parseCodexContextUsage(raw json.RawMessage,threadID,turnID string)*ContextWindowUsage{
-	var event struct{
-		ThreadID string `json:"threadId"`
-		TurnID string `json:"turnId"`
-		TokenUsage struct{
-			Last struct{TotalTokens int64 `json:"totalTokens"`} `json:"last"`
+func parseCodexContextUsage(raw json.RawMessage, threadID, turnID string) *ContextWindowUsage {
+	var event struct {
+		ThreadID   string `json:"threadId"`
+		TurnID     string `json:"turnId"`
+		TokenUsage struct {
+			Last struct {
+				TotalTokens int64 `json:"totalTokens"`
+			} `json:"last"`
 			Window int64 `json:"modelContextWindow"`
 		} `json:"tokenUsage"`
 	}
-	if json.Unmarshal(raw,&event)!=nil || event.ThreadID!=threadID || event.TurnID!=turnID || event.TokenUsage.Window<=0 || event.TokenUsage.Last.TotalTokens<=0 {return nil}
-	return &ContextWindowUsage{Tokens:event.TokenUsage.Last.TotalTokens,Window:event.TokenUsage.Window}
+	if json.Unmarshal(raw, &event) != nil || event.ThreadID != threadID || event.TurnID != turnID || event.TokenUsage.Window <= 0 || event.TokenUsage.Last.TotalTokens <= 0 {
+		return nil
+	}
+	return &ContextWindowUsage{Tokens: event.TokenUsage.Last.TotalTokens, Window: event.TokenUsage.Window}
 }

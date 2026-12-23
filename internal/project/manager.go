@@ -2,11 +2,15 @@ package project
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/go-github/v68/github"
 	"golang.org/x/oauth2"
@@ -24,15 +28,30 @@ func NewManager(projectsDir string) *Manager {
 	}
 }
 
+// projectFilename accepts a single local filename stem, not a path. Keep
+// legacy human-readable stems (including spaces) usable across platforms.
+func projectFilename(slug string) (string, error) {
+	if slug == "" || slug == "." || slug == ".." || !filepath.IsLocal(slug) || strings.ContainsAny(slug, `/\:`) || strings.ContainsFunc(slug, unicode.IsControl) {
+		return "", fmt.Errorf("invalid project slug: %q", slug)
+	}
+	return slug + ".md", nil
+}
+
 // CreateProject creates a new project file
 func (m *Manager) CreateProject(slug, title, description string) (*Project, error) {
+	filename, err := projectFilename(slug)
+	if err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(m.ProjectsDir, 0755); err != nil {
 		return nil, fmt.Errorf("failed to create projects directory: %w", err)
 	}
 
-	path := filepath.Join(m.ProjectsDir, slug+".md")
-	if _, err := os.Stat(path); err == nil {
+	path := filepath.Join(m.ProjectsDir, filename)
+	if _, err := os.Lstat(path); err == nil {
 		return nil, fmt.Errorf("project with slug %s already exists", slug)
+	} else if !os.IsNotExist(err) {
+		return nil, err
 	}
 
 	proj := &Project{
@@ -61,75 +80,145 @@ func (m *Manager) CreateProject(slug, title, description string) (*Project, erro
 	return proj, nil
 }
 
-// GetProject loads a project by slug
+// GetProject loads a project by slug.
 func (m *Manager) GetProject(slug string) (*Project, error) {
-	path := filepath.Join(m.ProjectsDir, slug+".md")
-	content, err := os.ReadFile(path)
+	filename, err := projectFilename(slug)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, fmt.Errorf("project not found: %s", slug)
-		}
-		return nil, fmt.Errorf("failed to read project file: %w", err)
+		return nil, err
 	}
-
-	return ParseProject(slug, path, string(content))
+	root, err := os.OpenRoot(m.ProjectsDir)
+	if err == nil {
+		defer root.Close()
+		return m.readProject(root, slug, filename)
+	}
+	if os.IsNotExist(err) {
+		return nil, fmt.Errorf("project not found: %s", slug)
+	}
+	return nil, fmt.Errorf("failed to open projects directory: %w", err)
 }
 
-// SaveProject serializes and saves a project
+func (m *Manager) readProject(root *os.Root, slug, filename string) (*Project, error) {
+	info, err := root.Lstat(filename)
+	if os.IsNotExist(err) {
+		return nil, fmt.Errorf("project not found: %s", slug)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to inspect project file: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("project must be a regular file")
+	}
+	// Root pins the project directory and prevents symlink traversal outside it.
+	file, err := root.Open(filename)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open project file: %w", err)
+	}
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+		return nil, fmt.Errorf("project file changed during read")
+	}
+	content, err := io.ReadAll(file)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read project file: %w", err)
+	}
+	return ParseProject(slug, filepath.Join(m.ProjectsDir, filename), string(content))
+}
+
+// SaveProject serializes and saves a project.
 func (m *Manager) SaveProject(proj *Project) error {
+	if proj == nil {
+		return fmt.Errorf("project is required")
+	}
+	filename, err := projectFilename(proj.ID)
+	if err != nil {
+		return err
+	}
+	wantPath, err := filepath.Abs(filepath.Join(m.ProjectsDir, filename))
+	if err != nil {
+		return err
+	}
+	actualPath, err := filepath.Abs(proj.Path)
+	if err != nil {
+		return err
+	}
+	if actualPath != wantPath {
+		return fmt.Errorf("project path does not match its ID")
+	}
+	root, err := os.OpenRoot(m.ProjectsDir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	content, err := SerializeProject(proj)
 	if err != nil {
 		return err
 	}
-	// Use an atomic same-directory replacement. The previous project
-	// remains intact if writing or syncing the new content fails.
+	// Atomic same-directory replacement, preserving the previous project's
+	// contents if writing or syncing fails, and never following target symlinks.
 	mode := os.FileMode(0600)
-	if info, statErr := os.Lstat(proj.Path); statErr == nil {
-		if !info.Mode().IsRegular() { return fmt.Errorf("project must be a regular file") }
+	if info, statErr := root.Lstat(filename); statErr == nil {
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("project must be a regular file")
+		}
 		mode = info.Mode().Perm()
-	} else if !os.IsNotExist(statErr) { return statErr }
-	tmp, err := os.CreateTemp(filepath.Dir(proj.Path), ".project-*.tmp")
-	if err != nil { return fmt.Errorf("create project temp: %w",err) }
-	defer os.Remove(tmp.Name())
+	} else if !os.IsNotExist(statErr) {
+		return statErr
+	}
+	tempName := ".project-" + rand.Text() + ".tmp"
+	tmp, err := root.OpenFile(tempName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return fmt.Errorf("create project temp: %w", err)
+	}
+	defer root.Remove(tempName)
 	defer tmp.Close()
-	if err := tmp.Chmod(mode); err != nil { return err }
-	if _,err := tmp.WriteString(content); err != nil { return fmt.Errorf("write project: %w",err) }
-	if err := tmp.Sync(); err != nil { return fmt.Errorf("sync project: %w",err) }
-	if err := tmp.Close(); err != nil { return fmt.Errorf("close project: %w",err) }
-	return os.Rename(tmp.Name(),proj.Path)
+	if err := tmp.Chmod(mode); err != nil {
+		return err
+	}
+	if _, err := tmp.WriteString(content); err != nil {
+		return fmt.Errorf("write project: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		return fmt.Errorf("sync project: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("close project: %w", err)
+	}
+	return root.Rename(tempName, filename)
 }
 
-// ListProjects returns all projects
+// ListProjects returns all projects.
 func (m *Manager) ListProjects() ([]*Project, error) {
 	var projects []*Project
-
-	entries, err := os.ReadDir(m.ProjectsDir)
+	root, err := os.OpenRoot(m.ProjectsDir)
+	if os.IsNotExist(err) {
+		return projects, nil
+	}
 	if err != nil {
-		if os.IsNotExist(err) {
-			return projects, nil
-		}
+		return nil, fmt.Errorf("failed to open projects directory: %w", err)
+	}
+	defer root.Close()
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
 		return nil, fmt.Errorf("failed to read projects directory: %w", err)
 	}
-
 	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".md" {
+		if !entry.Type().IsRegular() || filepath.Ext(entry.Name()) != ".md" {
 			continue
 		}
-
 		id := GenerateProjectID(entry.Name())
-		path := filepath.Join(m.ProjectsDir, entry.Name())
-
-		content, err := os.ReadFile(path)
+		filename, err := projectFilename(id)
 		if err != nil {
-			continue // Skip unreadable files
+			continue
 		}
-
-		proj, err := ParseProject(id, path, string(content))
+		proj, err := m.readProject(root, id, filename)
 		if err == nil {
 			projects = append(projects, proj)
 		}
 	}
-
 	return projects, nil
 }
 

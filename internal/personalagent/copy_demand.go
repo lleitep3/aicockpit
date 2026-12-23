@@ -95,8 +95,8 @@ func (s *Store) createCopyDemand(input copyDemandInput, assistantID, turnID stri
 	}
 	for _, existing := range p.Metadata.Tasks {
 		if existing.ID != id {
-			if strings.EqualFold(strings.TrimSpace(existing.Title),title) && existing.Status!="done" && (existing.Demand==nil||existing.Demand.Status!="cancelled") {
-				return ProjectTask{},fmt.Errorf("demanda com este título já existe: %s; consulte get_task e reutilize",existing.ID)
+			if strings.EqualFold(strings.TrimSpace(existing.Title), title) && existing.Status != "done" && (existing.Demand == nil || existing.Demand.Status != "cancelled") {
+				return ProjectTask{}, fmt.Errorf("demanda com este título já existe: %s; consulte get_task e reutilize", existing.ID)
 			}
 			continue
 		}
@@ -128,7 +128,7 @@ func (s *Store) createCopyDemand(input copyDemandInput, assistantID, turnID stri
 	task := project.Task{ID: id, Title: title, Description: strings.TrimSpace(input.Objective), Status: status, CreatedAt: now, UpdatedAt: now, Demand: &project.DemandPlan{
 		WorkflowID: workflow.ID, WorkflowVersion: workflow.Version, Objective: strings.TrimSpace(input.Objective),
 		Deliverable: strings.TrimSpace(input.Deliverable), AcceptanceCriteria: input.AcceptanceCriteria,
-		Status: "planned", Stages: stages, Priority:"normal", SourceConversationID: assistantID, SourceTurnID: turnID,
+		Status: "planned", Stages: stages, Priority: "normal", SourceConversationID: assistantID, SourceTurnID: turnID,
 	}}
 	p.Metadata.Tasks = append(p.Metadata.Tasks, task)
 	if err := manager.SaveProject(p); err != nil {
