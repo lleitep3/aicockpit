@@ -6,6 +6,9 @@ on:
   push:
     branches: [ main, develop ]
 
+permissions:
+  contents: read
+
 jobs:
   vulnerabilities:
     name: vulnerabilities
@@ -20,8 +23,8 @@ jobs:
         go-version: '1.26'
     
     - name: Install govulncheck
-      run: go install golang.org/x/vuln/cmd/govulncheck@latest
+      run: go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
       
     - name: Run govulncheck
       run: |
-        $(go env GOPATH)/bin/govulncheck ./... || true # Warning only for now, or you can remove `|| true` to enforce it
+        make security-scan GOVULNCHECK="$(go env GOPATH)/bin/govulncheck"
